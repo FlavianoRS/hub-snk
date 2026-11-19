@@ -466,7 +466,7 @@ export function iniciarEquipeDoProjeto({
         ]
       : semCorrespondencia
         ? ['Vincular usuário do ERP', () => abrirBusca(contexto, pessoa.nomeusu, pessoa)]
-        : ['Nova Tarefa', () => abrirReserva(contexto, pessoa)];
+        : ['Gerar OS', () => abrirReserva(contexto, pessoa)];
     // Seleção única da agenda (reserva e convidados do Meet). Marcar não abre o card: o
     // clique fica no checkbox, que tem ativação própria.
     const marcar = el('input', 'equipe-marcar-meet');
@@ -1063,7 +1063,10 @@ export function iniciarEquipeDoProjeto({
         observacao: '',
         /** Módulos da Experience: título (`: A / B`) e "Descrição completa" do evento. */
         modulos: [],
-        /** Gerar o Meet de cada dia junto com a reserva. */
+        /** Ações marcadas no painel, executadas por um botão só. */
+        comAgenda: true,
+        comOs: false,
+        /** Gerar o Meet de cada dia (junto com a reserva, ou sozinho). */
         comMeet: false,
       },
       reservando: false,
@@ -1180,6 +1183,54 @@ export function iniciarEquipeDoProjeto({
     erroImplantacao.setAttribute('role', 'alert');
     erroImplantacao.hidden = true;
     formImplantacao.append(labelImplantacao, salvarImplantacao);
+    // A FAP também é única por projeto: acha o implantation_id e salva por ele.
+    const formFap = el('form', 'equipe-periodo');
+    const labelFap = el('label', 'campo', 'Ou pela FAP');
+    const fap = el('input');
+    fap.type = 'number';
+    fap.min = '1';
+    fap.step = '1';
+    fap.placeholder = 'Número da FAP';
+    labelFap.append(fap);
+    const buscarFap = botao('btn', 'Buscar pela FAP', () => {});
+    buscarFap.type = 'submit';
+    const escolhasDaFap = el('div', 'equipe-fap-escolhas');
+    formFap.append(labelFap, buscarFap);
+    const vincular = (id) => {
+      implantacao.value = String(id);
+      escolhasDaFap.replaceChildren();
+      formImplantacao.requestSubmit();
+    };
+    formFap.addEventListener('submit', async (evento) => {
+      evento.preventDefault();
+      if (!podeGerenciar()) return;
+      const numero = Number(fap.value);
+      if (!Number.isSafeInteger(numero) || numero <= 0) return;
+      buscarFap.disabled = true;
+      buscarFap.textContent = 'Buscando na Experience…';
+      erro(erroImplantacao);
+      escolhasDaFap.replaceChildren();
+      try {
+        const { implantacoes } = await dados.implantacoesDoFap(numero);
+        if (implantacoes.length === 1) vincular(implantacoes[0].id);
+        else if (!implantacoes.length)
+          erro(erroImplantacao, `Nenhuma implantação da Experience com a FAP ${numero}.`);
+        else
+          escolhasDaFap.append(
+            el('p', 'texto-auxiliar', `A FAP ${numero} tem mais de uma implantação; escolha:`),
+            ...implantacoes.map((i) =>
+              botao('btn tiny', `${i.id}${i.empresa ? ` · ${i.empresa}` : ''}`, () =>
+                vincular(i.id),
+              ),
+            ),
+          );
+      } catch (falha) {
+        erro(erroImplantacao, mensagemDaFalha(falha));
+      } finally {
+        buscarFap.disabled = false;
+        buscarFap.textContent = 'Buscar pela FAP';
+      }
+    });
     formImplantacao.addEventListener('submit', async (evento) => {
       evento.preventDefault();
       if (!podeGerenciar()) return;
@@ -1268,10 +1319,12 @@ export function iniciarEquipeDoProjeto({
     secaoExperience.append(
       el('h3', null, 'Experience'),
       formImplantacao,
+      formFap,
+      escolhasDaFap,
       el(
         'p',
         'texto-auxiliar',
-        'Cole o número da implantação da Experience. Deixe vazio para desvincular. O mapeamento Etapa/Procedimento deve estar cadastrado no projeto.',
+        'Cole o número da implantação da Experience ou busque pela FAP do projeto. Deixe o ID vazio para desvincular. O mapeamento Etapa/Procedimento deve estar cadastrado no projeto.',
       ),
       erroImplantacao,
     );
@@ -1306,6 +1359,7 @@ export function iniciarEquipeDoProjeto({
         contexto.equipe = equipe;
         projeto.implantationId = equipe.implantationId;
         const resumo = resumirOs(equipe.os);
+        let detalheDasAbertas = null;
         contexto.desenharSeloExperience();
         for (const acao of acoesDaEquipe) acao.disabled = false;
         const tiles = el('div', 'equipe-resumo');
@@ -1339,6 +1393,10 @@ export function iniciarEquipeDoProjeto({
           if (unidade) numero.append(' ', el('small', null, unidade));
           tile.append(topo, numero, el('p', 'equipe-tile-nota', nota));
           tiles.append(tile);
+          if (nomeDoIcone === 'lista' && equipe.osDisponiveis && resumo.abertas)
+            detalheDasAbertas = expandirTile(contexto, tile, 'os-abertas', () =>
+              osAbertasPorPessoa(equipe.os),
+            );
         }
         tiles.append(tileDaFaseAtual(contexto));
         for (const chave of contexto.reserva.pessoas)
@@ -1374,6 +1432,7 @@ export function iniciarEquipeDoProjeto({
           agenda.replaceChildren(...agendaDaEquipe(contexto, contexto.equipe));
         contexto.redesenharAgenda();
         conteudo.replaceChildren(tiles);
+        if (detalheDasAbertas) conteudo.append(detalheDasAbertas);
         if (equipe.avisoOs) conteudo.append(el('p', 'texto-auxiliar', equipe.avisoOs));
         const sankhyaId = blocoDoSankhyaId(contexto, equipe);
         if (sankhyaId) conteudo.append(sankhyaId);
@@ -1445,6 +1504,71 @@ export function iniciarEquipeDoProjeto({
     }
   }
 
+  /**
+   * Torna um card de resumo clicável: abre/fecha o painel logo abaixo dos cards. O estado
+   * sobrevive ao Atualizar, como os expansores.
+   */
+  function expandirTile(contexto, tile, chave, conteudo) {
+    const painel = el('div', 'equipe-tile-detalhe');
+    painel.id = `equipe-detalhe-${chave}`;
+    tile.classList.add('expansivel');
+    tile.tabIndex = 0;
+    tile.setAttribute('role', 'button');
+    tile.setAttribute('aria-controls', painel.id);
+    const nota = tile.querySelector('.equipe-tile-nota');
+    const textoDaNota = nota.textContent;
+    const mostrar = (aberto) => {
+      contexto.expansores.set(chave, aberto);
+      painel.hidden = !aberto;
+      if (aberto && !painel.childElementCount) painel.append(conteudo());
+      tile.classList.toggle('aberto', aberto);
+      tile.setAttribute('aria-expanded', String(aberto));
+      nota.textContent = `${textoDaNota} · ${aberto ? 'ocultar' : 'ver quem'}`;
+    };
+    const alternar = () => mostrar(!contexto.expansores.get(chave));
+    tile.addEventListener('click', alternar);
+    tile.addEventListener('keydown', (evento) => {
+      if (evento.key !== 'Enter' && evento.key !== ' ') return;
+      evento.preventDefault();
+      alternar();
+    });
+    mostrar(Boolean(contexto.expansores.get(chave)));
+    return painel;
+  }
+
+  /** OS abertas agrupadas por pessoa, com dia e horário de cada uma. */
+  function osAbertasPorPessoa(ordens) {
+    const porPessoa = new Map();
+    for (const os of ordens.filter((o) => o.status === 'aberta'))
+      porPessoa.set(os.pessoa, [...(porPessoa.get(os.pessoa) ?? []), os]);
+    const lista = el('div', 'equipe-abertas');
+    for (const [pessoa, abertas] of [...porPessoa].sort(([a], [b]) => a.localeCompare(b))) {
+      const grupo = el('div', 'equipe-abertas-pessoa');
+      const cabecalho = el('div', 'equipe-abertas-cabecalho');
+      cabecalho.append(
+        el('strong', null, pessoa || 'Sem pessoa'),
+        el('span', 'equipe-selo', `${abertas.length} OS`),
+      );
+      const itens = el('ul', 'equipe-abertas-lista');
+      for (const os of abertas.sort((a, b) =>
+        `${a.dia}${a.horaInicio}`.localeCompare(`${b.dia}${b.horaInicio}`),
+      )) {
+        const item = el('li');
+        const horario =
+          os.horaInicio && os.horaFim ? `${os.horaInicio}–${os.horaFim}` : 'sem horário';
+        item.append(
+          el('span', 'equipe-abertas-dia', os.dia ? dia(os.dia) : 'sem data'),
+          el('span', null, horario),
+          el('span', 'texto-auxiliar', `OS #${os.id} · ${horas(os.horas)} · ${os.statusOriginal}`),
+        );
+        itens.append(item);
+      }
+      grupo.append(cabecalho, itens);
+      lista.append(grupo);
+    }
+    return lista;
+  }
+
   /** Grava a lista inteira de fases (e a atual, se informada) e redesenha quem mostra fases. */
   async function salvarFases(contexto, fases, faseAtual) {
     const projeto = await dados.definirFases(
@@ -1469,7 +1593,7 @@ export function iniciarEquipeDoProjeto({
     tile.classList.add('fase');
     tile.append(topo, seletor, el('p', 'equipe-tile-nota', 'Aplicada como padrão nas reservas'));
     contexto.desenharFaseAtual = () => {
-      const fases = contexto.projeto.fases ?? [];
+      const fases = fasesDaReserva(contexto.projeto);
       const vazia = el('option', null, fases.length ? 'Não definida' : 'Crie uma fase');
       vazia.value = '';
       seletor.replaceChildren(
@@ -1487,7 +1611,11 @@ export function iniciarEquipeDoProjeto({
       if (!podeGerenciar()) return;
       seletor.disabled = true;
       try {
-        await salvarFases(contexto, contexto.projeto.fases ?? [], seletor.value || null);
+        // Etapa da Experience ainda fora das fases do projeto entra nelas: o projeto só guarda
+        // como atual uma fase da própria lista.
+        const fases = contexto.projeto.fases ?? [];
+        const nova = seletor.value && !fases.includes(seletor.value) ? [seletor.value] : [];
+        await salvarFases(contexto, [...fases, ...nova], seletor.value || null);
         // A fase atual passa a ser a da reserva/Meet; o GP ainda pode trocar na agenda.
         if (contexto.projeto.faseAtual) contexto.reserva.fase = contexto.projeto.faseAtual;
         contexto.redesenharAgenda();
@@ -1664,8 +1792,10 @@ export function iniciarEquipeDoProjeto({
         reserva.observacao = '';
       }
       await contexto.atualizar();
+      return !falha;
     } catch (falha) {
       exibirAviso(mensagemDaFalha(falha), 'erro');
+      return false;
     } finally {
       contexto.reservando = false;
       contexto.atualizarReserva();
@@ -1674,7 +1804,8 @@ export function iniciarEquipeDoProjeto({
 
   /**
    * Topo da agenda: fase, horário e as ações sobre os dias marcados na agenda e as pessoas
-   * marcadas nos cards da Equipe (Nova Tarefa, gerar Meet, reservar na Agenda).
+   * marcadas nos cards da Equipe (reservar na Agenda, Gerar OS, gerar Meet), marcadas e
+   * executadas por um botão só.
    */
   function painelDeReserva(contexto, equipe) {
     const reserva = contexto.reserva;
@@ -1740,6 +1871,7 @@ export function iniciarEquipeDoProjeto({
           const projeto = await dados.importarMapeamento(contexto.cliente.id, contexto.projeto.id);
           contexto.projeto.mapeamentoExperience = projeto.mapeamentoExperience;
           exibirAviso(`${projeto.mapeamentoExperience.length} processos importados da Experience.`);
+          contexto.desenharFaseAtual?.();
           contexto.redesenharAgenda();
         } catch (falha) {
           exibirAviso(mensagemDaFalha(falha), 'erro');
@@ -1851,17 +1983,31 @@ export function iniciarEquipeDoProjeto({
       login ? 'Reservar também a minha agenda' : 'Minha agenda',
       login ?? 'Login do ERP não identificado',
     );
-    const marcarMeet = el('input');
-    marcarMeet.type = 'checkbox';
-    marcarMeet.checked = reserva.comMeet;
-    marcarMeet.addEventListener('change', () => {
-      reserva.comMeet = marcarMeet.checked;
-      atualizarResumo();
-    });
-    const comMeet = linhaDeMarcar(
-      marcarMeet,
-      'Gerar Meet junto',
-      'Um por dia, com as pessoas marcadas convidadas.',
+    // O que o Executar faz: reservar na Agenda, gerar a OS na Experience e/ou o Meet.
+    const opcao = (chave, texto, detalhe) => {
+      const caixa = el('input');
+      caixa.type = 'checkbox';
+      caixa.checked = reserva[chave];
+      caixa.addEventListener('change', () => {
+        reserva[chave] = caixa.checked;
+        atualizarResumo();
+      });
+      return linhaDeMarcar(caixa, texto, detalhe);
+    };
+    const cabecalhoAcoes = el('span', 'texto-auxiliar', 'Executar');
+    const opcoesDeAcao = el('div', 'equipe-reserva-opcoes');
+    opcoesDeAcao.append(
+      opcao(
+        'comAgenda',
+        'Reservar na Agenda de Recursos',
+        'Um evento por dia selecionado e pessoa marcada.',
+      ),
+      opcao(
+        'comOs',
+        'Gerar OS',
+        'Lança a OS na Experience para a primeira pessoa marcada, no primeiro dia.',
+      ),
+      opcao('comMeet', 'Gerar Meet', 'Um por dia, com as pessoas marcadas convidadas.'),
     );
 
     const limpar = botao('btn tiny ghost equipe-link', 'Limpar seleção', () => {
@@ -1871,36 +2017,45 @@ export function iniciarEquipeDoProjeto({
     const gerenciarFases = botao('btn tiny ghost equipe-link', 'Gerenciar fases ↗', () =>
       contexto.abrirConfiguracao(),
     );
-    const reservar = botao('btn primario', 'Reservar', () => {});
-    reservar.type = 'submit';
-    const meet = botao('btn primario', 'Gerar Meet', () => void gerarMeetDosDias(contexto, meet));
-    meet.title = 'Um Meet por dia selecionado, com as pessoas marcadas como convidadas';
-    // ponytail: Nova Tarefa (OS na Experience) segue uma pessoa e um dia por vez; virar lote
-    // junto do Reservar quando a Experience for validada com a GP.
-    const novaTarefa = botao('btn primario', 'Nova Tarefa', () => {
+    const executar = botao('btn primario', 'Executar', () => {});
+    executar.type = 'submit';
+    // ponytail: Gerar OS (OS na Experience) segue uma pessoa e um dia por vez, pelo modal;
+    // virar lote junto do Reservar quando a Experience for validada com a GP.
+    const pedidoDaOs = () => {
       const pessoa =
         executantesMarcados(contexto)[0] ??
         equipe.pessoas.find((p) => p.codusu !== null && !p.usuarioChave);
       if (!pessoa) {
-        exibirAviso('Adicione uma pessoa à equipe antes de lançar a Nova Tarefa.', 'erro');
-        return;
+        exibirAviso('Adicione uma pessoa à equipe antes de gerar a OS.', 'erro');
+        return null;
       }
-      abrirReserva(contexto, pessoa, {
-        data: [...reserva.dias].sort()[0],
-        horaInicio: reserva.inicio,
-        horaFim: reserva.fim,
-        titulo: reserva.fase
-          ? tituloDaReserva(contexto.cliente.nome, reserva.fase, reserva.observacao)
-          : '',
-        // O modal monta o título com a Etapa e os módulos marcados nele; leva só a observação.
-        observacao: reserva.observacao,
-        etapa: reserva.fase,
-      });
-    });
-    novaTarefa.title =
-      'Lança a OS na Experience para a primeira pessoa marcada, no primeiro dia selecionado';
+      return [
+        pessoa,
+        {
+          data: [...reserva.dias].sort()[0],
+          horaInicio: reserva.inicio,
+          horaFim: reserva.fim,
+          titulo: reserva.fase
+            ? tituloDaReserva(contexto.cliente.nome, reserva.fase, reserva.observacao)
+            : '',
+          // O modal monta o título com a Etapa e os módulos marcados nele; leva só a observação.
+          observacao: reserva.observacao,
+          etapa: reserva.fase,
+        },
+      ];
+    };
+    // Agenda (com o Meet junto, se marcado) ou só o Meet; a OS abre por último, com os dados
+    // lidos antes: a reserva sem erro limpa os dias.
+    async function executarSelecao() {
+      const os = reserva.comOs ? pedidoDaOs() : null;
+      if (reserva.comOs && !os) return;
+      let seguir = true;
+      if (reserva.comAgenda) seguir = await reservarDias(contexto, executar);
+      else if (reserva.comMeet) await gerarMeetDosDias(contexto, executar);
+      if (os && seguir) abrirReserva(contexto, ...os);
+    }
     const acoes = el('div', 'equipe-reserva-acoes');
-    acoes.append(reservar, novaTarefa, meet);
+    acoes.append(executar);
     const situacaoDaReserva = el('p', 'equipe-reserva-situacao');
     const rodape = el('div', 'equipe-reserva-rodape');
     rodape.append(limpar, gerenciarFases);
@@ -1931,27 +2086,35 @@ export function iniciarEquipeDoProjeto({
         : 'Escolha a fase para montar o título.';
       const { marcados: agendas, comGp } = agendasDaReserva(contexto);
       const total = lista.length * (agendas.length + (comGp ? 1 : 0));
+      const partes = [
+        reserva.comAgenda && `${total} evento(s)`,
+        reserva.comMeet && `Meet (${lista.length} dia(s))`,
+        reserva.comOs && 'OS',
+      ].filter(Boolean);
       if (!contexto.reservando)
-        reservar.textContent = total
-          ? `Reservar ${total} evento(s)${reserva.comMeet ? ' + Meet' : ''}`
-          : 'Reservar agenda';
-      reservar.title = reserva.comMeet
-        ? 'Agenda de Recursos e um Meet por dia selecionado, com as pessoas marcadas convidadas'
-        : 'Só na Agenda de Recursos: um evento por dia selecionado e pessoa marcada';
-      reservar.disabled = Boolean(contexto.reservando) || !total || !reserva.fase;
-      if (!contexto.reservando)
-        meet.textContent = lista.length ? `Gerar Meet (${lista.length} dia(s))` : 'Gerar Meet';
-      meet.disabled = Boolean(contexto.reservando) || !lista.length || !marcadas.length;
+        executar.textContent = partes.length ? `Executar: ${partes.join(' + ')}` : 'Executar';
+      // Por ação, o que falta (a OS não exige dia: o modal pede a data).
+      const pendencia = !partes.length
+        ? 'Marque ao menos uma ação para executar.'
+        : reserva.comAgenda && !reserva.fase
+          ? 'Escolha a fase para reservar na Agenda.'
+          : reserva.comAgenda && !total
+            ? lista.length
+              ? 'Marque pessoas nos cards (ou a sua agenda) para reservar.'
+              : 'Selecione ao menos um dia para reservar.'
+            : reserva.comMeet && !reserva.comAgenda && (!lista.length || !marcadas.length)
+              ? 'Para o Meet, selecione dias e marque pessoas nos cards.'
+              : '';
+      executar.disabled = Boolean(contexto.reservando) || Boolean(pendencia);
+      executar.title = pendencia || partes.join(' + ');
       limpar.disabled = Boolean(contexto.reservando) || !lista.length;
-      situacaoDaReserva.textContent = lista.length
-        ? ''
-        : 'Selecione ao menos um dia para continuar.';
+      situacaoDaReserva.textContent = pendencia;
     }
     contexto.atualizarReserva = atualizarResumo;
     atualizarResumo();
     painel.addEventListener('submit', (evento) => {
       evento.preventDefault();
-      void reservarDias(contexto, reservar);
+      void executarSelecao();
     });
     painel.append(
       cabecalho,
@@ -1965,8 +2128,9 @@ export function iniciarEquipeDoProjeto({
       cabecalhoPessoas,
       pessoas,
       minhaAgenda,
-      comMeet,
       el('hr', 'equipe-divisor'),
+      cabecalhoAcoes,
+      opcoesDeAcao,
       acoes,
       situacaoDaReserva,
       rodape,
@@ -2661,7 +2825,7 @@ export function iniciarEquipeDoProjeto({
     const semMapeamento = !contextoPlanilha?.projeto.mapeamentoExperience?.length;
     experienceDaPlanilha.disabled = gravandoPlanilha || semMapeamento;
     experienceDaPlanilha.parentElement.title = semMapeamento
-      ? 'Importe os processos da Experience (botão Nova Tarefa) para lançar tarefas.'
+      ? 'Importe os processos da Experience (botão Gerar OS) para lançar tarefas.'
       : '';
     agendaDaPlanilha.disabled = gravandoPlanilha;
     meetDaPlanilha.disabled = gravandoPlanilha;

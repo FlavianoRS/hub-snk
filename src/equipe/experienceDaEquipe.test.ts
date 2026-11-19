@@ -255,3 +255,46 @@ describe('Experience — pedidos da Nova Tarefa', () => {
     ]);
   });
 });
+
+describe('Experience — implantações pela FAP', () => {
+  // Duas páginas de `/implantations/filters` (POR_PAGINA = 100): a FAP 900 aparece nas duas.
+  const linha = (id: number, fap: number) => ({
+    id,
+    fap_number: fap,
+    company_name: `${id} - EMPRESA ${id}`,
+    full_count: 150,
+  });
+  const paginas = [
+    Array.from({ length: 100 }, (_, i) => linha(i + 1, i === 9 ? 900 : 1000 + i)),
+    Array.from({ length: 50 }, (_, i) => linha(i + 101, i === 49 ? 900 : 2000 + i)),
+  ];
+  const experiencia = () => {
+    const pedidas: number[] = [];
+    const api = {
+      async requisitar(_caminho: string, init: RequestInit = {}) {
+        const { page } = JSON.parse(String(init.body)) as { page: number };
+        pedidas.push(page);
+        return new Response(JSON.stringify({ data: { result: paginas[page - 1] ?? [] } }));
+      },
+      descobrirPersonId: async () => null,
+      ordens: async () => [],
+    };
+    return { experiencia: new ExperienceDaEquipe(api), pedidas };
+  };
+
+  it('acha todas as implantações da FAP em todas as páginas', async () => {
+    const { experiencia: e } = experiencia();
+    assert.deepEqual(await e.implantacoesDoFap(900), [
+      { id: 10, empresa: '10 - EMPRESA 10' },
+      { id: 150, empresa: '150 - EMPRESA 150' },
+    ]);
+    assert.deepEqual(await e.implantacoesDoFap(7), []);
+  });
+
+  it('parceiroDaImplantacao para na página em que acha a implantação', async () => {
+    const { experiencia: e, pedidas } = experiencia();
+    assert.equal(await e.parceiroDaImplantacao(10), 10);
+    assert.deepEqual(pedidas, [1]);
+    assert.equal(await e.parceiroDaImplantacao(999), null);
+  });
+});

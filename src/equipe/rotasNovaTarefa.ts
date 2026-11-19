@@ -268,6 +268,24 @@ export function registrarRotasDeNovaTarefa(
     }
   });
 
+  /** Implantações da Experience com esta FAP: o GP vincula o projeto pela FAP. */
+  servidor.get('/api/experience/implantacoes/por-fap', async (requisicao, resposta) => {
+    const fap = z.coerce
+      .number({ error: 'Informe a FAP.' })
+      .int()
+      .positive('Informe a FAP.')
+      .safeParse((requisicao.query as { fap?: unknown }).fap);
+    if (!fap.success) return responderErroDeValidacao(resposta, fap.error);
+    try {
+      return { implantacoes: await experience.implantacoesDoFap(fap.data) };
+    } catch (erro) {
+      if (erro instanceof SessaoExpiradaError) {
+        return resposta.status(409).send({ mensagem: erro.message, sessaoExpirada: true });
+      }
+      return resposta.status(502).send({ mensagem: (erro as Error).message });
+    }
+  });
+
   servidor.post(
     '/api/clientes/:id/projetos/:idProjeto/nova-tarefa',
     async (requisicao, resposta) => {

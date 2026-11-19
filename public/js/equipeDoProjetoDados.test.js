@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   criarDadosReaisDaEquipe,
+  loginDoErp,
+  traduzirOs,
   periodoAtualDaEquipe,
   mesesDoPeriodo,
   resumirOs,
@@ -839,4 +841,26 @@ test('Reservar: fase vem das Etapas importadas e os módulos são só os da Etap
   assert.deepEqual(modulosDaFase(projeto, 'homologação'), ['Compras', 'Procedimentos']);
   assert.deepEqual(modulosDaFase(projeto, 'Virada'), []);
   assert.deepEqual(modulosDaFase(projeto, ''), []);
+});
+
+test('loginDoErp: e-mail corporativo vira o login do ERP (NOMEUSU); login fica como está', () => {
+  assert.equal(loginDoErp('flaviano.santos@sankhya.com.br'), 'flaviano.santos');
+  assert.equal(loginDoErp('FLAVIANO.SANTOS'), 'FLAVIANO.SANTOS');
+  assert.equal(loginDoErp('ana@cliente.com.br'), 'ana@cliente.com.br');
+  assert.equal(loginDoErp('  '), null);
+  assert.equal(loginDoErp(undefined), null);
+});
+
+test('traduzirOs leva o horário da OS (lista das OS abertas)', () => {
+  const os = traduzirOs({
+    id: 7,
+    dia: '2026-11-10',
+    horaInicio: '09:00',
+    horaFim: '12:00',
+    horasFeitas: '3:00',
+    statusAceite: '',
+    pessoa: 'Ana',
+  });
+  assert.equal(os.status, 'aberta');
+  assert.equal(`${os.horaInicio}-${os.horaFim}`, '09:00-12:00');
 });

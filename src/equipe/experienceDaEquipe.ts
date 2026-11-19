@@ -291,10 +291,38 @@ export class ExperienceDaEquipe {
    * o prefixo do `company_name` da implantação (`/implantations/filters`).
    */
   async parceiroDaImplantacao(implantationId: number): Promise<number | null> {
-    const colunas = [
-      { name: 'impl.id', alias: 'id' },
-      { name: 'impl.company_name', alias: 'company_name' },
-    ];
+    let codparc: number | null = null;
+    await this.#varrerImplantacoes(['company_name'], (linha) => {
+      if (Number(linha['id']) !== implantationId) return false;
+      codparc = codparcDaEmpresa(linha['company_name']);
+      return true;
+    });
+    return codparc;
+  }
+
+  /**
+   * Implantações com este FAP (`impl.fap_number`), para o GP vincular o projeto pela FAP
+   * em vez do `implantation_id`. Normalmente uma só.
+   */
+  async implantacoesDoFap(fap: number): Promise<{ id: number; empresa: string }[]> {
+    const achadas: { id: number; empresa: string }[] = [];
+    await this.#varrerImplantacoes(['fap_number', 'company_name'], (linha) => {
+      if (Number(linha['fap_number']) === fap)
+        achadas.push({ id: Number(linha['id']), empresa: texto(linha['company_name']) });
+      return false;
+    });
+    return achadas;
+  }
+
+  /**
+   * Percorre `/implantations/filters` (sem filtro no servidor: o formato do filtro por coluna
+   * não foi capturado) até `parar` devolver `true` ou as páginas acabarem.
+   */
+  async #varrerImplantacoes(
+    campos: string[],
+    parar: (linha: Record<string, unknown>) => boolean,
+  ): Promise<void> {
+    const colunas = ['id', ...campos].map((campo) => ({ name: `impl.${campo}`, alias: campo }));
     for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
       const corpo = await this.#chamar<{ data?: { result?: Record<string, unknown>[] } }>(
         '/implantations/filters',
@@ -311,12 +339,10 @@ export class ExperienceDaEquipe {
       );
       const linhas = corpo.data?.result ?? [];
       if (!linhas.length) break;
-      const achada = linhas.find((l) => Number(l['id']) === implantationId);
-      if (achada) return codparcDaEmpresa(achada['company_name']);
+      if (linhas.some(parar)) return;
       const total = Number(linhas[0]?.['full_count'] ?? 0);
       if (!total || pagina * POR_PAGINA >= total) break;
     }
-    return null;
   }
 
   /**

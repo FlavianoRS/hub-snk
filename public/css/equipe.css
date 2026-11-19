@@ -2232,3 +2232,71 @@ main:has(#visualizacao-clientes:not([hidden]) .painel-aba:not([hidden]) > .equip
     gap: 6px;
   }
 }
+
+/* Card "OS abertas" expansível: pessoas, dias e horários das OS em aberto. */
+.equipe-tile.expansivel {
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.equipe-tile.expansivel:hover,
+.equipe-tile.expansivel.aberto {
+  border-color: color-mix(in srgb, var(--tom, var(--accent)) 60%, transparent);
+}
+
+.equipe-tile.expansivel:focus-visible {
+  outline: 2px solid var(--tom, var(--accent));
+  outline-offset: 2px;
+}
+
+.equipe-tile-detalhe {
+  padding: 14px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+}
+
+.equipe-abertas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px 20px;
+}
+
+.equipe-abertas-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.equipe-abertas-lista {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.equipe-abertas-lista li {
+  display: grid;
+  grid-template-columns: 78px 92px 1fr;
+  gap: 8px;
+}
+
+.equipe-abertas-dia {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+/* Painel da agenda: ações marcadas e executadas por um botão só. */
+.equipe-reserva-opcoes .equipe-reserva-opcao {
+  margin: 6px 0;
+}
+
+.equipe-fap-escolhas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

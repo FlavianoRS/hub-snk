@@ -25,6 +25,16 @@ export function mesesDoPeriodo({ de, ate }) {
   }
 }
 
+/**
+ * Login do ERP (`nome.sobrenome`, o NOMEUSU): quem entra no ERP com o e-mail corporativo
+ * guarda o e-mail na credencial, e a busca do executante pelo e-mail inteiro não acha ninguém.
+ */
+export function loginDoErp(usuario) {
+  const texto = usuario?.trim();
+  if (!texto) return null;
+  return /^([\w.-]+)@sankhya\.com\.br$/i.exec(texto)?.[1] ?? texto;
+}
+
 export function resumirOs(ordens) {
   return {
     horas: ordens.reduce((total, os) => total + os.horas, 0),
@@ -41,6 +51,8 @@ export function traduzirOs(ordem) {
     codusu: ordem.codusuResolvido,
     pessoa: ordem.pessoa,
     dia: ordem.dia,
+    horaInicio: ordem.horaInicio ?? '',
+    horaFim: ordem.horaFim ?? '',
     horas: partes ? Number(partes[1]) + Number(partes[2]) / 60 : 0,
     status:
       status === 'concluído' ? 'concluida' : status.includes('rejeit') ? 'rejeitada' : 'aberta',
@@ -611,7 +623,9 @@ export function criarDadosReaisDaEquipe(requisitar) {
         requisitar(`${caminho(cliente, projeto)}/equipe?${consulta(periodo)}`),
         requisitar('/api/sankhya/credenciais').catch(() => null),
       ]);
-      const usuario = identidade?.credenciais?.find((c) => c.sistema === 'sankhya-erp')?.usuario;
+      const usuario = loginDoErp(
+        identidade?.credenciais?.find((c) => c.sistema === 'sankhya-erp')?.usuario,
+      );
       const pessoasExperience = equipe.pessoasExperience ?? [];
       return {
         // Usuário chave incluído antes do e-mail ser guardado: herda o da Experience.
@@ -634,6 +648,8 @@ export function criarDadosReaisDaEquipe(requisitar) {
         usuarioErp: usuario ?? null,
       };
     },
+    implantacoesDoFap: (fap) =>
+      requisitar(`/api/experience/implantacoes/por-fap?${new URLSearchParams({ fap })}`),
     lembrarSankhyaId: (cliente, projeto, personId) =>
       requisitar(`${caminho(cliente, projeto)}/pessoas/${personId}/lembrete-sankhya-id`, {
         metodo: 'POST',
