@@ -36,13 +36,21 @@ const LER_FORMULARIO = String.raw`(() => {
   return null;
 })()`;
 
-/** Responde o diálogo de convite, se houver; `'ok'` quando a página sai do editor. */
+/**
+ * Responde o diálogo de convite, se houver; `'ok'` quando o editor fecha (o Salvar some), que
+ * é o Google confirmando a gravação. Antes era "saiu do caminho `eventedit`": em 2026-11-19 o
+ * editor abriu em outro caminho, o "salvo" veio 23 ms depois do clique e a janela fechou antes
+ * do Google gravar — Meet registrado no Hub e ausente na agenda.
+ */
 const ACOMPANHAR_SALVAMENTO = String.raw`(() => {
   const enviar = [...document.querySelectorAll('[role=dialog] button, [role=alertdialog] button')]
     .find((b) => /^(Enviar|Send)$/.test(b.textContent.trim()));
   if (enviar) { enviar.click(); return null; }
-  return location.pathname.includes('eventedit') ? null : 'ok';
+  return document.querySelector('#xSaveBu') ? null : 'ok';
 })()`;
+
+/** Folga depois do editor fechar, para a gravação terminar antes da janela ser destruída. */
+const FOLGA_DEPOIS_DE_SALVAR_MS = 1_500;
 
 /** Retrato da página quando algo não confirma: caminho, diálogo aberto e botões visíveis. */
 const DIAGNOSTICO = String.raw`(() => {
@@ -137,6 +145,7 @@ async function tentar(
         inicio,
       );
     const formularioMs = Date.now() - inicio;
+    const caminhoDoEditor = await janela.webContents.executeJavaScript('location.pathname');
     await janela.webContents.executeJavaScript(`document.querySelector('#xSaveBu').click()`);
     const salvo = await esperar(() => janela.webContents.executeJavaScript(ACOMPANHAR_SALVAMENTO));
     if (!salvo)
@@ -146,10 +155,13 @@ async function tentar(
         'O Google Agenda não confirmou o salvamento a tempo.',
         inicio,
       );
+    await new Promise((resolve) => setTimeout(resolve, FOLGA_DEPOIS_DE_SALVAR_MS));
     logEvento('google-meet-criado', {
       tentativa,
       formularioMs,
       ms: Date.now() - inicio,
+      caminhoDoEditor,
+      caminhoDepois: await janela.webContents.executeJavaScript('location.pathname').catch(String),
       datas: new URL(url).searchParams.get('dates'),
     });
     return { ok: true, meet: `https://${meet}` };
