@@ -363,6 +363,21 @@ export interface SituacaoGit {
 }
 
 /**
+ * De-para de um Processo do cronograma para os ids que a Sankhya Experience
+ * exige em `POST /tasks/insert` (Nova Tarefa) — descoberto por captura ao vivo,
+ * ver `docs/specs/reserva-agenda-recursos-gp.md` seção 4.2. Sem isso a tarefa
+ * não sabe em qual Etapa/Procedimento cair.
+ */
+export interface MapeamentoEtapaExperience {
+  id: string;
+  /** Nome do Processo como aparece no cronograma do cliente (chave de busca). */
+  processo: string;
+  stageId: number;
+  processesIds: number[];
+  procedureIds: number[];
+}
+
+/**
  * Um projeto do cliente: agrupa anotações e links próprios, separados dos
  * gerais do cliente — por exemplo, um addon específico em desenvolvimento.
  */
@@ -372,8 +387,49 @@ export interface Projeto {
   /** Texto livre sobre o projeto. */
   anotacoes: string;
   links: LinkDoCliente[];
+  /** Um Processo só aparece uma vez (chave de busca ao montar a Nova Tarefa). */
+  mapeamentoExperience: MapeamentoEtapaExperience[];
+  /**
+   * `implantation_id` deste projeto na Sankhya Experience — digitado à mão pelo GP (um
+   * cliente pode ter mais de uma implantação, por isso não dá pra resolver sozinho a partir
+   * só do cliente; ver `docs/specs/reserva-agenda-recursos-gp.md` passo 9). `null` até ser
+   * cadastrado.
+   */
+  implantationId: number | null;
+  /**
+   * Fases do projeto, para controle do GP: entram no título da reserva na Agenda
+   * (`<Cliente> - <Fase> | <Observação>`). Vêm da coluna Etapa da planilha ou são criadas à mão.
+   */
+  fases: string[];
+  /** Fase em que o projeto está agora (uma das `fases`); aparece no Resumo das equipes. */
+  faseAtual?: string | null;
+  /**
+   * Quem está na equipe deste projeto — snapshot do `RecursoAgenda` no momento em que foi
+   * adicionado, não só o `codusu`: a Agenda só lista um executante quando ele tem algum
+   * evento na janela de datas consultada, então guardar o recurso inteiro evita que a
+   * equipe "suma" quando a janela não pega ninguém daquele membro.
+   */
+  membros: MembroDoProjeto[];
+  /** Meets que o Hub salvou no Google: dão o link à linha do cronograma enviado ao cliente. */
+  meets?: MeetDoProjeto[];
+  /** `person_id` da Experience → ISO do último reenvio do e-mail de verificação do Sankhya ID. */
+  lembretesSankhyaId?: Record<string, string>;
   criadoEm: string;
   atualizadoEm: string;
+}
+
+/** Meet salvo pelo Hub; `data` `YYYY-MM-DD`, `inicio`/`fim` `HH:MM`. */
+export interface MeetDoProjeto {
+  data: string;
+  inicio: string;
+  fim: string;
+  /** `null`: a janela oculta não salvou e o link abriu no navegador para o GP salvar. */
+  link: string | null;
+  /** Título do evento no Google; ausente em registro anterior a 2026-11-05. */
+  titulo?: string;
+  fase?: string;
+  /** Quem foi convidado (`nomeusu` do ERP). */
+  convidados?: { codusu: number | null; nome: string }[];
 }
 
 /**
@@ -471,6 +527,18 @@ export interface StatusCredencial {
 }
 
 /* ------------------- Agenda de Recursos (Sankhya ERP) -------------------- */
+
+/**
+ * Membro da equipe de um projeto. Usuário chave (lado do cliente, escolhido entre as pessoas
+ * do projeto na Experience) costuma vir sem `codusu`: não recebe OS nem evento na Agenda.
+ */
+export interface MembroDoProjeto extends RecursoAgenda {
+  usuarioChave?: boolean;
+  /** `person_id` na Experience, quando veio da lista de pessoas do projeto. */
+  personId?: number | null;
+  /** Convite do Meet de quem não tem usuário no Sankhya (usuário chave do cliente). */
+  email?: string;
+}
 
 /** Um consultor na Agenda de Recursos. */
 export interface RecursoAgenda {

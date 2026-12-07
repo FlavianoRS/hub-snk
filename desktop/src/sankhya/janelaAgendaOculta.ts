@@ -20,6 +20,7 @@ import {
   entrarPeloSankhyaPass,
   MENSAGEM_DO_SANKHYA_PASS,
 } from './loginOcultoSankhya';
+import { interpretar } from './servico/respostaSankhya';
 
 /** Resultado bruto de uma consulta na Agenda: o JSON do Sankhya em texto, ou um erro. */
 export interface ResultadoFetch {
@@ -38,6 +39,8 @@ export type ArquivoDoMge = { ok: true; resposta: Response } | { ok: false; erro:
 export interface ConsultorDeAgenda {
   buscar(de: string, ate: string): Promise<ResultadoFetch>;
   buscarNegociacoes(codParceiro: string): Promise<ResultadoFetch>;
+  /** Porta dos módulos com escrita própria no ERP (Equipe do Projeto, `../equipe`). */
+  chamarServico(serviceName: string, requestBody: unknown): Promise<ResultadoFetch>;
   chamarNoMge(
     serviceName: string,
     requestBody: unknown,
@@ -273,6 +276,20 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
     const execucao = this.#fila.then(tarefa);
     this.#fila = execucao.catch(() => undefined);
     return execucao;
+  }
+
+  /**
+   * Chama um serviço do ERP na janela oculta, na fila e com relogin, e devolve `ok: false`
+   * quando o ERP recusa: o `service.sbr` recusa com HTTP 200 e `status` 0/3/4. Base das
+   * escritas da Equipe do Projeto (`../equipe/agendaDaEquipe.ts`).
+   */
+  async chamarServico(serviceName: string, requestBody: unknown): Promise<ResultadoFetch> {
+    const resultado = await this.#enfileirar(() =>
+      this.#comRelogin(() => this.#chamar(serviceName, requestBody)),
+    );
+    if (!resultado.ok) return resultado;
+    const resposta = interpretar({ ok: true, texto: resultado.conteudo });
+    return resposta.ok ? resultado : { ok: false, erro: resposta.erro };
   }
 
   /**

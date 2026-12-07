@@ -59,7 +59,7 @@ no MVP) ou **importar uma planilha de cronograma**. Formato real conferido
 abas que a skill Elo já descrevia (seção 4.1), confirmado linha a linha:
 
 - Aba **"Cópia de Cronograma_FAP"**: cabeçalho `Etapa | Processo | Consultor | Usuário Chave |
-  Data | Hr início | Hr fim | Planejado | Realizado`. `Planejado` é fórmula (Hr fim − Hr
+Data | Hr início | Hr fim | Planejado | Realizado`. `Planejado` é fórmula (Hr fim − Hr
   início). `Etapa` só vem preenchida na primeira linha de cada bloco — as seguintes herdam dela
   (mesma regra de "encaixar no bloco existente" que o Elo já documenta pra planilhas assim).
 - Aba **"Painel"**: agregados por fórmula da própria planilha (Total Planejado, Horas Pedido
@@ -116,17 +116,17 @@ locale en-US — o ELLIX tem) é lida como o GP vê na tela (dd/mm), senão "03/
 
 De/para planilha → Hub → sistemas:
 
-| Coluna da planilha | Campo no Hub | Agenda de Recursos | Experience (Nova Tarefa) |
-| --- | --- | --- | --- |
-| Etapa | Etapa (herdada do bloco) | — | Etapa (seleção, mapeamento por cliente, seção 4.2) |
-| Processo | Processo/Atividade | "O quê" / Descrição completa | parte da Observação |
-| Consultor | Dev/consultor | Executante — resolvido por nome contra a Agenda de Recursos | Usuários |
-| Usuário Chave | contato do cliente | — | parte da Observação |
-| Data / Hr início / Hr fim | Início/Fim | Início / Fim | Data da Tarefa + Hora Inicial/Final |
-| Planejado | informativo só | — | — |
-| Realizado | **não usado** — OS vem do sistema, não da planilha | — | — |
-| Agenda meet | escrito de volta pelo Hub (status real) | — | — (fase 2) |
-| Tarefa | escrito de volta pelo Hub (status real) | — | — |
+| Coluna da planilha        | Campo no Hub                                       | Agenda de Recursos                                          | Experience (Nova Tarefa)                           |
+| ------------------------- | -------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------- |
+| Etapa                     | Etapa (herdada do bloco)                           | —                                                           | Etapa (seleção, mapeamento por cliente, seção 4.2) |
+| Processo                  | Processo/Atividade                                 | "O quê" / Descrição completa                                | parte da Observação                                |
+| Consultor                 | Dev/consultor                                      | Executante — resolvido por nome contra a Agenda de Recursos | Usuários                                           |
+| Usuário Chave             | contato do cliente                                 | —                                                           | parte da Observação                                |
+| Data / Hr início / Hr fim | Início/Fim                                         | Início / Fim                                                | Data da Tarefa + Hora Inicial/Final                |
+| Planejado                 | informativo só                                     | —                                                           | —                                                  |
+| Realizado                 | **não usado** — OS vem do sistema, não da planilha | —                                                           | —                                                  |
+| Agenda meet               | escrito de volta pelo Hub (status real)            | —                                                           | — (fase 2)                                         |
+| Tarefa                    | escrito de volta pelo Hub (status real)            | —                                                           | —                                                  |
 
 **Resolver "Consultor" por nome** reaproveita a correspondência de nome que já existe pra
 parceiros (`chaveNome`/`nomesCorrespondem` em `src/sankhya/agenda.ts`) — mesmo problema (nome
@@ -142,6 +142,7 @@ pré-visualização já desenhada — só que com N linhas em vez de uma.
 ### 2.2. Importação = prévia editável, gravação só na Agenda (decidido em 2026-10-29)
 
 Revisa parte da 2.1. Implementado:
+
 - **Importar não grava nada.** `POST /api/clientes/:id/projetos/:idProjeto/planilha/previa`
   (corpo `{ arquivoBase64 }`) lê o modelo e devolve `linhas`, `erros` e `consultores`. O modal
   "Importar planilha" (aba Equipe do Projeto) mostra tudo editável — executante, "O quê"
@@ -194,22 +195,23 @@ grade pra criar um novo. Abre o popup **"Edição de Evento"**.
 
 Campos do formulário:
 
-| Campo        | Tipo                          | Obrigatório? | Observação |
-| ------------ | ------------------------------ | --- | --- |
-| Início / Fim | data + hora                    | sim | |
-| Parceiro     | código + busca                 | não | cliente do evento |
-| Prospect     | busca                          | não | alternativa a Parceiro |
-| O quê        | texto livre                    | sim | título |
-| Executante   | código + busca                 | sim | **aqui entra o `CODUSU` do dev** |
-| Dia todo?    | toggle                         | — | |
-| Status       | Confirmado / Cancelado (toggles) | — | |
-| Motivo       | texto livre (textarea)          | rotulado com `*`, mas **salvou vazio** no teste — provável que só é exigido ao cancelar | |
-| Lançar OS    | botão                          | — | ação nativa do ERP, não é o botão que esta feature precisa |
+| Campo        | Tipo                             | Obrigatório?                                                                            | Observação                                                 |
+| ------------ | -------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Início / Fim | data + hora                      | sim                                                                                     |                                                            |
+| Parceiro     | código + busca                   | não                                                                                     | cliente do evento                                          |
+| Prospect     | busca                            | não                                                                                     | alternativa a Parceiro                                     |
+| O quê        | texto livre                      | sim                                                                                     | título                                                     |
+| Executante   | código + busca                   | sim                                                                                     | **aqui entra o `CODUSU` do dev**                           |
+| Dia todo?    | toggle                           | —                                                                                       |                                                            |
+| Status       | Confirmado / Cancelado (toggles) | —                                                                                       |                                                            |
+| Motivo       | texto livre (textarea)           | rotulado com `*`, mas **salvou vazio** no teste — provável que só é exigido ao cancelar |                                                            |
+| Lançar OS    | botão                            | —                                                                                       | ação nativa do ERP, não é o botão que esta feature precisa |
 
 Confirmado ao vivo: dá pra **criar** e **excluir** evento sem passar por nenhuma aprovação —
 Salvar grava na hora. Um evento de teste foi criado e excluído sem deixar rastro (26/10).
 
 **Evento mantido de propósito**, a pedido, pra ver como os dados aparecem na leitura:
+
 - Início: 02/11/2026 09:00 — Fim: 02/11/2026 16:00
 - Executante: `12229` (FLAVIANO.SANTOS)
 - O quê: `DEMO INTEGRAÇÃO HUB`
@@ -225,7 +227,7 @@ Sankhya — então o jeito de contornar não é desistir da API, é parar de dep
 Network pra lê-la.
 
 **Técnica que funcionou**: interceptar a própria chamada dentro da página, não a rede. Via
-`executeJavaScript` (o mesmo mecanismo que `scriptChamarServico` em `janelaErpOculta.ts` já usa
+`executeJavaScript` (o mesmo mecanismo que `scriptChamarServico` em `janelaAgendaOculta.ts` já usa
 pra achar o `ServiceProxy` da tela), sobrescreve-se `serviceProxy.callService` por uma versão
 que loga `serviceName`+corpo antes de chamar a original de verdade:
 
@@ -243,13 +245,13 @@ automação não tem como alcançar. Testado ao vivo em 2026-10-26: criado um ev
 na tela e via `carregarAgendas`, depois excluído — zero rastro deixado. Capturou os dois
 serviços que faltavam:
 
-| Ação | `serviceName` | `requestBody` |
-| --- | --- | --- |
-| Criar/editar evento | `mgeos@AgendaRecursosSP.salvarEvento` | `{"evento":{"descricao":{"$":""},"descrAbrev":{"$":"<O quê>"},"diaTodo":"N","nuEventoPai":"","dhInicioPai":"","start":"<dd/MM/yyyy HH:mm:ss>","end":"<dd/MM/yyyy HH:mm:ss>","codUsu":"<executante>","codParc":"","codPap":"","numOs":"","subOs":"","nuFap":"","numEtapa":"","numContr":"","nuSelecao":"","nuCurriculo":"","codEtapa":"","confirmado":"N","cancelado":"N","motivo":""}}` |
-| Excluir evento | `mgeos@AgendaRecursosSP.cancelarEvento` | `{"evento":{"nuEvento":"<id do evento>","confirmado":"N","cancelado":"","motivo":""}}` |
+| Ação                | `serviceName`                           | `requestBody`                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Criar/editar evento | `mgeos@AgendaRecursosSP.salvarEvento`   | `{"evento":{"descricao":{"$":""},"descrAbrev":{"$":"<O quê>"},"diaTodo":"N","nuEventoPai":"","dhInicioPai":"","start":"<dd/MM/yyyy HH:mm:ss>","end":"<dd/MM/yyyy HH:mm:ss>","codUsu":"<executante>","codParc":"","codPap":"","numOs":"","subOs":"","nuFap":"","numEtapa":"","numContr":"","nuSelecao":"","nuCurriculo":"","codEtapa":"","confirmado":"N","cancelado":"N","motivo":""}}` |
+| Excluir evento      | `mgeos@AgendaRecursosSP.cancelarEvento` | `{"evento":{"nuEvento":"<id do evento>","confirmado":"N","cancelado":"","motivo":""}}`                                                                                                                                                                                                                                                                                                  |
 
 **Decisão**: escrever chamando esses dois serviços direto, reaproveitando **o mesmo mecanismo
-que `buscar()` já usa pra leitura** em `janelaErpOculta.ts` (`scriptChamarServico`) — nenhuma
+que `buscar()` já usa pra leitura** em `janelaAgendaOculta.ts` (`scriptChamarServico`) — nenhuma
 automação de DOM, nenhum popup, nenhum clique simulado. Zero dependência de seletor de UI que
 quebra a cada atualização visual do Sankhya.
 
@@ -332,6 +334,7 @@ acontece com `true` nem com mais de um Pedido possível, só visto o caminho fel
 
 Chamadas de resolução capturadas antes do `tasks/insert` (preenchem os ids acima a partir da
 navegação Etapa→Procedimento→Processo, antes de abrir o modal):
+
 - `POST /procedures/ids` `{"procedure_ids":[9754],"implantation_id":11267}`
 - `POST /stages/implantation/{implantation_id}/procedures` `{"procedure_ids":[9754]}`
 - `POST /persons/list/role-responsible`
@@ -340,6 +343,7 @@ navegação Etapa→Procedimento→Processo, antes de abrir o modal):
   em vez de só `chaveNome` textual, se o nome bater com algum resultado dela.
 
 **Conferido em 2026-10-28, só leitura, com a conta do usuário (sem o papel de Nova Tarefa)**:
+
 - `role-responsible` responde 200 com `data: [{ id, person_name_role }]`, ex.
   `{ id: 25258, person_name_role: "Raphaela Borges | Sankhya | Responsável" }` — só 7 pessoas no
   AMATOOLS, os responsáveis do procedimento. Depende do mapeamento (procedure/processes ids).
@@ -352,8 +356,8 @@ navegação Etapa→Procedimento→Processo, antes de abrir o modal):
 **Só coube uma execução ao vivo** (pedido explícito do usuário: acesso de outra pessoa é
 recurso raro, não repetir por capricho) — então nenhuma variação foi testada (mais de um Pedido
 possível, erro de validação, `already_asked: true`). Documentar e tentar de novo só quando o
-MVP já estiver perto de precisar escrever de verdade. *Superado em parte pela gravação da GP
-abaixo (4.3).*
+MVP já estiver perto de precisar escrever de verdade. _Superado em parte pela gravação da GP
+abaixo (4.3)._
 
 ### 4.3. Gravação da GP em 2026-10-29 (`gravador-fluxos-gp`)
 
@@ -363,7 +367,7 @@ ligada; exportações em `G:\...\Processos Hub\fluxos-gp-2026-10-29*.json` (acum
 
 - **`/tasks/insert` exige o evento do OM confirmado.** Duas vezes (#230, #814) veio
   `409 {"data":false,"response":{"error":true,"message":"O agendamento identificado no OM
-  ainda não está confirmado. Confirme o agendamento para gerar a tarefa."}}`; o mesmo corpo
+ainda não está confirmado. Confirme o agendamento para gerar a tarefa."}}`; o mesmo corpo
   deu 200 logo depois de confirmar o evento. A Experience casa a tarefa com um evento da
   Agenda de Recursos (mesma pessoa/dia/horário) e o vincula (`schedule_id` na tarefa).
   **Corrigido no Hub (2026-10-30)**: a Nova Tarefa grava o evento com `confirmado: 'S'`
@@ -384,7 +388,7 @@ ligada; exportações em `G:\...\Processos Hub\fluxos-gp-2026-10-29*.json` (acum
 - **Pedido (`application_id`)**: vem de
   `GET /applications/implantation/{id}/stage/{stageId}?procedures_ids=1,2,…` →
   `data: [{ id, name: "Código: … / Saldo: … / Tipo: … / Serviço: …", nature, operation_type,
-  remain_minutes }]`. 1 opção em 3 casos, **3 opções** em 1 (#229, a GP escolheu à mão — a de
+remain_minutes }]`. 1 opção em 3 casos, **3 opções** em 1 (#229, a GP escolheu à mão — a de
   maior saldo). `already_asked` ficou `false` mesmo assim: não é a flag do Pedido ambíguo, e
   `true` nunca apareceu. A lista de Pedidos do projeto inteiro (tela "Pedidos") é
   `POST /applications/implantation/{id}` (paginado; `negotiated_hours`, `consumed_hours`,
@@ -397,8 +401,8 @@ ligada; exportações em `G:\...\Processos Hub\fluxos-gp-2026-10-29*.json` (acum
   `POST /persons/list/role-responsible` (iguais à captura de 2026-10-27).
 - **Editar tarefa** (menu ⋮): `GET /tasks/{id}` e `PUT /tasks/{id}` com
   `{additional_information, already_asked, already_asked_update_all_tasks, application_id,
-  change_all_tasks, date_to_do, hour_to_start, hour_to_finish, implantation_id, person_id
-  (número, não array), procedure_id, processes_ids, stage_id}`. A primeira volta 200 com
+change_all_tasks, date_to_do, hour_to_start, hour_to_finish, implantation_id, person_id
+(número, não array), procedure_id, processes_ids, stage_id}`. A primeira volta 200 com
   `data: {error: true, error_code: "confirm_update_all_tasks"}` (pergunta se altera todas); a
   segunda, com `already_asked_update_all_tasks: true` e `change_all_tasks: true`, "Alterado com
   sucesso". Excluir não foi gravado. Não implementado no Hub.
@@ -428,8 +432,9 @@ ou tabela própria) antes de automatizar — sem saber a Etapa certa, a tarefa c
 **Resolvido em 2026-10-27 — infraestrutura de guarda do mapeamento**: ficou **por Projeto**, não
 por Cliente (um cliente pode ter vários projetos/implantações na Experience, cada um com sua
 própria Etapa/Procedimento). Implementado:
+
 - `MapeamentoEtapaExperience` (`src/tipos.ts`): `{ id, processo, stageId, processesIds,
-  procedureIds }` — `processo` é a chave de busca (nome do Processo do cronograma, igual à
+procedureIds }` — `processo` é a chave de busca (nome do Processo do cronograma, igual à
   coluna `Processo` da planilha, seção 2.1).
 - Novo campo `Projeto.mapeamentoExperience: MapeamentoEtapaExperience[]`.
 - `RepositorioClientes.definirMapeamentoExperienceDoProjeto(idCliente, idProjeto, mapeamento[])`
@@ -438,9 +443,9 @@ própria Etapa/Procedimento). Implementado:
   repetido no mesmo lote (`ProcessoDeMapeamentoDuplicadoError`, ignorando caixa).
 - Rota `PUT /api/clientes/:id/projetos/:idProjeto/mapeamento-experience`.
 - Registros antigos (sem o campo) carregam com `mapeamentoExperience: []`.
-Isso só guarda o de-para — **ainda falta** a tela/UX pro GP preencher esse mapeamento (hoje só
-dá pra gravar via API) e o código que, na hora de montar o `POST /tasks/insert`, busca o
-`processo` da linha (manual ou da planilha) nessa lista do projeto certo.
+  Isso só guarda o de-para — **ainda falta** a tela/UX pro GP preencher esse mapeamento (hoje só
+  dá pra gravar via API) e o código que, na hora de montar o `POST /tasks/insert`, busca o
+  `processo` da linha (manual ou da planilha) nessa lista do projeto certo.
 
 ### 4.4. Gravações de 2026-10-30 a 2026-11-03 + vídeo do Lich
 
@@ -455,11 +460,11 @@ dias, Observação "Operação assistida — Backoffice — Todos"). Só o que �
 error_code}` — e não grava. A tela abre um diálogo e reenvia com a flag de "já perguntado".
 Três casos gravados:
 
-| Chamada | `error_code` | Reenvio que grava |
-| --- | --- | --- |
-| `POST /tasks/insert` | `confirm_creation` (mensagem "Inserido com sucesso"!) | mesmo corpo com `already_asked: true` (01/11 02:22 e 02:24, proj. 11268) |
-| `PUT /tasks/{id}` | `confirm_update_all_tasks` | `already_asked_update_all_tasks: true` + `change_all_tasks: true` (4.3) |
-| `POST /persons/{id}/implantation/{id}` | `confirmed_include` + `error_title` ("Os processos … já possui responsáveis Sankhya.") | `confirmed_include: true` |
+| Chamada                                | `error_code`                                                                           | Reenvio que grava                                                        |
+| -------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `POST /tasks/insert`                   | `confirm_creation` (mensagem "Inserido com sucesso"!)                                  | mesmo corpo com `already_asked: true` (01/11 02:22 e 02:24, proj. 11268) |
+| `PUT /tasks/{id}`                      | `confirm_update_all_tasks`                                                             | `already_asked_update_all_tasks: true` + `change_all_tasks: true` (4.3)  |
+| `POST /persons/{id}/implantation/{id}` | `confirmed_include` + `error_title` ("Os processos … já possui responsáveis Sankhya.") | `confirmed_include: true`                                                |
 
 Antes o Hub tratava o primeiro como sucesso: dizia "tarefa lançada" sem tarefa. Agora o
 `#chamar` de `experience.ts` (por onde passam todas as chamadas avulsas) lança
@@ -476,7 +481,7 @@ lançamentos de 30/10 em diante, e a tela omite o campo quando vazio. Modal ganh
 rota aceita `observacao` (opcional, ≤ 500) e `criarTarefa` só envia quando preenchido.
 
 **Recusa do ERP no `salvarEvento` passava como gravado (corrigido em 2026-11-04).** O
-`service.sbr` recusa com HTTP 200 e `status: "0"`; `janelaErpOculta.salvarEvento` só olhava
+`service.sbr` recusa com HTTP 200 e `status: "0"`; `janelaAgendaOculta.salvarEvento` só olhava
 HTML/vazio, então a Nova Tarefa seguia para a Experience e o lote marcava "gravado". Agora passa
 pelo `interpretar` de `servico/respostaSankhya.ts` (já testado) e vira 409 na ponte. A resposta
 de sucesso (com o `nuEvento`?) continua descartada pela rota — sem ela não há desfazer.
@@ -502,13 +507,14 @@ outra coisa**: evento pelo Hub (confirmado) → `/tasks/insert` → 200 ou 422?
 Experience lê o OM, não só o que a Gestão de Recursos grava. Mas, comparado a um evento da
 Gestão de Recursos no mesmo card (06/11, "LARIFO TRANSPOR… 09:00h–18:00h", azul-claro, barra
 verde):
+
 - horário aparece **00:00h–00:00h** (no detalhe: "00:00 Até 00:00"), não 08:00–18:00;
 - **Projeto** vazio no detalhe; "Lançado por: FLAVIANO.SANTOS"; observação "TESTE HUB -";
 - cor escura e barra cinza (evento fora deste projeto / sem tarefa?).
-Hipótese: a tarefa casa com o evento por pessoa + dia + **horário** + projeto; sem horário
-lido e sem projeto, a Nova Tarefa tende a 422/409. O formulário do ERP tem **Projeto**,
-**Etapa do Projeto** e **Contrato** — no payload, provavelmente `nuFap`, `numEtapa`/`codEtapa`
-e `numContr`, que o Hub manda vazios. Próximo teste: mesmo evento com Projeto (FAP) preenchido.
+  Hipótese: a tarefa casa com o evento por pessoa + dia + **horário** + projeto; sem horário
+  lido e sem projeto, a Nova Tarefa tende a 422/409. O formulário do ERP tem **Projeto**,
+  **Etapa do Projeto** e **Contrato** — no payload, provavelmente `nuFap`, `numEtapa`/`codEtapa`
+  e `numContr`, que o Hub manda vazios. Próximo teste: mesmo evento com Projeto (FAP) preenchido.
 
 **Horário 00:00 explicado:** o evento tinha sido criado pelo formulário completo ("Editar
 detalhes >>", grade da entidade), não pelo popup "Edição de Evento" da grade da agenda.
@@ -640,23 +646,24 @@ para: não duplicar evento que o GP já criou, checar confirmação antes do ins
 disponibilidade.
 
 **Outros fluxos vistos (candidatos, nada implementado):**
-- *Saldo do Pedido × horas*: `POST /stages-gantt` → `448 "O total de horas dos pedidos do
-  projeto é insuficiente … Total pedidos: 287:00. Total Horas Alocadas: 876:37."` (11441); etapa
+
+- _Saldo do Pedido × horas_: `POST /stages-gantt` → `448 "O total de horas dos pedidos do
+projeto é insuficiente … Total pedidos: 287:00. Total Horas Alocadas: 876:37."` (11441); etapa
   Operação assistida com 0h18 prevista recebendo dias inteiros no vídeo. Saldo por Pedido em
   `POST /applications/implantation/{id}` (`remaining_hours`).
-- *Importar Pedido novo do OM*: `GET /applications/om/implantation/{id}` (`474 "Não existem
-  pedidos disponíveis para o parceiro N"` quando não há) → `POST
-  /applications/om/fap_number/{fap}` `[{nu_nota, qtd_horas, top, nature, …}]` → `POST
-  /applications/insert-update-by-om {has_new_hours: true, implantation_id}`.
-- *Equipe na implantação*: `GET /persons/find?email=…` (`490` "Usuário já está cadastrado como
+- _Importar Pedido novo do OM_: `GET /applications/om/implantation/{id}` (`474 "Não existem
+pedidos disponíveis para o parceiro N"` quando não há) → `POST
+/applications/om/fap_number/{fap}` `[{nu_nota, qtd_horas, top, nature, …}]` → `POST
+/applications/insert-update-by-om {has_new_hours: true, implantation_id}`.
+- _Equipe na implantação_: `GET /persons/find?email=…` (`490` "Usuário já está cadastrado como
   …"), `POST /persons/account/create`, `POST|PUT /persons/{id}/implantation/{id}` (com
   `confirmed_include`), `POST /persons/processes/client` (`441 uni_integration_error` na
   matrícula UNI). "Adicionar pessoa" no Hub hoje não inclui a pessoa na implantação.
-- *Tarefa retroativa*: tarefa com data passada e ata longa na observação, agenda criada depois
+- _Tarefa retroativa_: tarefa com data passada e ata longa na observação, agenda criada depois
   (31/10, proj. 11266).
-- *Replanejamento de prazo*: `stages-gantt/need-approval` → `stages-gantt` com `reason`/
+- _Replanejamento de prazo_: `stages-gantt/need-approval` → `stages-gantt` com `reason`/
   `responsible`/`observation` + termo `PRINT_REPORT_CHANGE_REQUEST_DEADLINE`.
-- *Lote*: o vídeo mostra o caso de uso — várias pessoas × dias na mesma etapa — feito por
+- _Lote_: o vídeo mostra o caso de uso — várias pessoas × dias na mesma etapa — feito por
   automação de tela; pela API seria uma chamada por linha a partir da prévia da planilha (2.2).
 
 ## 5. Fase 2: Google Meet por link de evento pré-preenchido (opção vigente até achar melhor)
@@ -688,8 +695,8 @@ Qualquer falha (Gmail não logado no Hub, tela do Google mudou, 30 s) → a tela
 navegador como antes. Automatizar a UI do Google é contra os termos de uso; aceito pelo usuário
 (conta do próprio GP, um clique dele, volume baixo). Link do Meet volta no aviso, não é gravado.
 
-**Confirmação de que o GP salvou — o que já foi descartado (2026-10-29)**: endereço *secreto*
-iCal da agenda não aparece na conta Sankhya (admin do Workspace desligou); endereço *público*
+**Confirmação de que o GP salvou — o que já foi descartado (2026-10-29)**: endereço _secreto_
+iCal da agenda não aparece na conta Sankhya (admin do Workspace desligou); endereço _público_
 iCal exige tornar a agenda pública na internet — não. Colar o link do Meet de volta no Hub à mão
 foi recusado pelo usuário. Apps Script (5.1) descartado pelo usuário na leitura. **Decisão do
 usuário (2026-10-29)**: o link pré-preenchido fica como a opção do Meet, sem confirmação
@@ -718,22 +725,34 @@ avançado, porque o `CalendarApp` simples não cria Meet):
 function doPost(e) {
   const pedido = JSON.parse(e.postData.contents);
   const responder = (corpo) =>
-    ContentService.createTextOutput(JSON.stringify(corpo)).setMimeType(ContentService.MimeType.JSON);
+    ContentService.createTextOutput(JSON.stringify(corpo)).setMimeType(
+      ContentService.MimeType.JSON,
+    );
   if (pedido.acao === 'confirmar') {
     const { items = [] } = Calendar.Events.list('primary', {
-      q: pedido.marca, timeMin: pedido.de, timeMax: pedido.ate, singleEvents: true,
+      q: pedido.marca,
+      timeMin: pedido.de,
+      timeMax: pedido.ate,
+      singleEvents: true,
     });
     const evento = items.find((ev) => (ev.description || '').includes(pedido.marca));
-    return responder(evento ? { ok: true, id: evento.id, meet: evento.hangoutLink } : { ok: false });
+    return responder(
+      evento ? { ok: true, id: evento.id, meet: evento.hangoutLink } : { ok: false },
+    );
   }
   if (pedido.acao === 'criar') {
-    const evento = Calendar.Events.insert({
-      summary: pedido.titulo,
-      description: pedido.marca,
-      start: { dateTime: pedido.inicio }, end: { dateTime: pedido.fim },
-      attendees: pedido.convidados.map((email) => ({ email })),
-      conferenceData: { createRequest: { requestId: pedido.marca } },
-    }, 'primary', { conferenceDataVersion: 1, sendUpdates: 'all' });
+    const evento = Calendar.Events.insert(
+      {
+        summary: pedido.titulo,
+        description: pedido.marca,
+        start: { dateTime: pedido.inicio },
+        end: { dateTime: pedido.fim },
+        attendees: pedido.convidados.map((email) => ({ email })),
+        conferenceData: { createRequest: { requestId: pedido.marca } },
+      },
+      'primary',
+      { conferenceDataVersion: 1, sendUpdates: 'all' },
+    );
     return responder({ ok: true, id: evento.id, meet: evento.hangoutLink });
   }
   return responder({ ok: false, erro: 'acao desconhecida' });
@@ -742,11 +761,11 @@ function doPost(e) {
 
 **Publicação — o que decide quem é o organizador e como o Hub se autentica**:
 
-| Modo | Executar como | Quem acessa | Organizador | Como o Hub chama |
-| --- | --- | --- | --- | --- |
-| A (preferido) | Usuário que acessa | Qualquer pessoa da Sankhya | o próprio GP | com a sessão Google do GP já logada no Hub (partição do painel de Comunicação/Gmail, `net.request` com `useSessionCookies`) |
-| B | Eu (quem publicou) | Qualquer pessoa da Sankhya | conta que publicou | idem A |
-| C | Eu | Qualquer pessoa (anônimo) + segredo no corpo, guardado no cofre | conta que publicou | direto do backend, sem cookie |
+| Modo          | Executar como      | Quem acessa                                                     | Organizador        | Como o Hub chama                                                                                                            |
+| ------------- | ------------------ | --------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| A (preferido) | Usuário que acessa | Qualquer pessoa da Sankhya                                      | o próprio GP       | com a sessão Google do GP já logada no Hub (partição do painel de Comunicação/Gmail, `net.request` com `useSessionCookies`) |
+| B             | Eu (quem publicou) | Qualquer pessoa da Sankhya                                      | conta que publicou | idem A                                                                                                                      |
+| C             | Eu                 | Qualquer pessoa (anônimo) + segredo no corpo, guardado no cofre | conta que publicou | direto do backend, sem cookie                                                                                               |
 
 - Modo A: **uma publicação central** mantida por alguém (não uma por GP); cada GP autoriza o
   script uma vez (tela de consentimento do Google, no navegador). Lê/cria na agenda do próprio GP.
@@ -759,6 +778,7 @@ function doPost(e) {
 marca "Agenda meet" = OK. Sem achar, fica "aguardando salvar no Google".
 
 **A validar antes de construir** (nenhum testado):
+
 1. Admin do Workspace permite Apps Script e publicar web app (pra domínio ou anônimo)?
 2. Serviço avançado Calendar habilita sem projeto Cloud próprio (deve, usa o projeto padrão)?
 3. Modo A/B: requisição do Electron com os cookies da partição do Gmail passa pelo redirecionamento
@@ -798,14 +818,14 @@ guardada no cofre como as outras integrações do Hub. Zero LLM em produção.
   id, Pedido ambíguo visto; `already_asked: true` segue sem caso.
 - ~~**Leitura de OS por pessoa/projeto (itens 2 e 4 do MVP)**~~ — resolvido em 2026-10-26, por
   leitura de código (sem precisar de spike ao vivo): `Experience.ordens(projetoId, personId,
-  de, ate)` em `src/sankhya/experience.ts` **já devolve tudo que falta**, pronto pra reaproveitar:
+de, ate)` em `src/sankhya/experience.ts` **já devolve tudo que falta**, pronto pra reaproveitar:
   - `personId: null` traz as OS de **todo mundo** do projeto (item 2 do MVP: por pessoa);
   - cada `OrdemExperience` já vem com `statusAceite` (status da OS) e `horasFeitas` (`diff_time`);
   - `totalProjetoPrevisto`/`totalProjetoFeito` já vêm por linha, agregados pelo próprio
     `/orders/filtering` (item 4 do MVP: horas totais do projeto) — não precisa somar na mão.
   - `Experience.minhasOrdens(personId, de, ate)` faz o mesmo por pessoa, em todos os projetos.
-  Falta só decidir o período (`de`/`ate`) a passar pra "todas as OS do projeto até hoje" na hora
-  de ligar a tela de verdade (passo 9) — não é mais uma pendência de endpoint.
+    Falta só decidir o período (`de`/`ate`) a passar pra "todas as OS do projeto até hoje" na hora
+    de ligar a tela de verdade (passo 9) — não é mais uma pendência de endpoint.
 - ~~**Quem conta como "desenvolvedor"**~~ — resolvido em 2026-10-26 (decisão do usuário): **sem
   filtro por cargo**. A busca de "Adicionar pessoa" lista todo mundo que aparece na Agenda de
   Recursos; o GP escolhe manualmente quem entra na equipe do projeto. `CODCARGO`/`DESCRCARGO`
@@ -822,7 +842,8 @@ guardada no cofre como as outras integrações do Hub. Zero LLM em produção.
 **Rota de orquestração da Nova Tarefa, construída em 2026-10-27**: `POST
 /api/clientes/:id/projetos/:idProjeto/nova-tarefa` (`src/rotas/rotasNovaTarefa.ts`) grava o
 par de lançamentos (Agenda + Experience) numa chamada só. Pipeline completo:
-- **Desktop** (`desktop/src/sankhya/janelaErpOculta.ts`): `salvarEvento()` monta o payload
+
+- **Desktop** (`desktop/src/sankhya/janelaAgendaOculta.ts`): `salvarEvento()` monta o payload
   real capturado (seção 4) e chama pelo mesmo `scriptChamarServico`/`#chamarComRelogin` que
   `buscar()` já usa. Nova rota do bridge `POST /agenda/salvar-evento`
   (`desktop/src/backend/bridgeServer.ts`), reaproveitando `responderConsultaNaGuia`.
@@ -858,12 +879,12 @@ modal "Nova Tarefa", ver pendência abaixo).
   completo do recurso, não só o `codusu`) — decisão deliberada: a Agenda só lista um
   executante quando ele tem evento na janela de datas da consulta, guardar o `codusu` sozinho
   faria a equipe "sumir" quando a janela não pegasse ninguém daquele membro. `POST
-  /api/clientes/:id/projetos/:idProjeto/membros` (corpo = um `RecursoAgenda`, idempotente por
+/api/clientes/:id/projetos/:idProjeto/membros` (corpo = um `RecursoAgenda`, idempotente por
   `codusu`) e `DELETE .../membros/:codUsu`.
 - **`implantationId` por Projeto**, decidido com o usuário: campo manual (`Projeto.
-  implantationId: number | null`), não resolução automática por FAP — um cliente pode ter
+implantationId: number | null`), não resolução automática por FAP — um cliente pode ter
   mais de uma implantação, igual já valia pro mapeamento Etapa/Procedimento. `PUT
-  /api/clientes/:id/projetos/:idProjeto/implantation-id`.
+/api/clientes/:id/projetos/:idProjeto/implantation-id`.
 - **Busca de pessoas ("Adicionar pessoa") resolvida sem precisar de endpoint novo no
   Sankhya**: o snapshot SQLite (`AgendaRecursos`) só guarda a agenda do usuário configurado
   (`codusuAlvo`), não o roster da empresa — mas `buscar()`/`carregarAgendas` já trazem TODOS
@@ -878,8 +899,8 @@ modal "Nova Tarefa", ver pendência abaixo).
   **Busca fora da lista, capturada ao vivo em 2026-10-28** (diálogo "Filtrar executantes" →
   "+ Adicionar" da própria Agenda): `mge@PesquisaSP.getSuggestion`, corpo
   `{criteria:{entityName:"Executante", compacted:false, ignoreEntityCriteria:false, limit:100,
-  query:{$:"<texto>"}, orderByDesc:false, options:{...}, externalCriteria:{query:{},
-  params:{param:[]}}}}`. Resposta: `responseBody.json.$` é um JSON em texto com `data[]`
+query:{$:"<texto>"}, orderByDesc:false, options:{...}, externalCriteria:{query:{},
+params:{param:[]}}}}`. Resposta: `responseBody.json.$` é um JSON em texto com `data[]`
   (objeto por campo, valor em `{$}`), `hasMore`, `fieldsMetadata` (101 campos de TSIUSU).
   Achados:
   - Lê **qualquer** usuário, sem bloqueio de ACL (testado: NAIANE.COSTA 12901, ANDRE.SEGATTO
@@ -941,7 +962,7 @@ editar `mapeamentoExperience` (hoje só a API `PUT .../mapeamento-experience` ex
    payload real capturado (`salvarEvento`/`cancelarEvento`), testado ao vivo, zero rastro
    deixado (seção 4). Virou chamada direta de serviço, não automação de UI.
 2. ~~Descobrir o endpoint de criar a Nova Tarefa na Experience~~ — feito em 2026-10-27: `POST
-   /tasks/insert` capturado ao vivo (seção 4.2), confirmado que a Experience é REST puro (sem a
+/tasks/insert` capturado ao vivo (seção 4.2), confirmado que a Experience é REST puro (sem a
    redação vista na Agenda de Recursos) — a mesma técnica de interceptação serviu, mais simples
    ainda (`fetch`/`XMLHttpRequest` da própria aba, nem precisou do truque do `ServiceProxy`).
 3. ~~Resolver o mapeamento Etapa/Procedimento por cliente~~ — guarda implementada em

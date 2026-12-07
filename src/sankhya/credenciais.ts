@@ -168,6 +168,23 @@ export class Credenciais {
   }
 
   /**
+   * `POST` com corpo JSON numa rota da ponte do desktop, com o timeout das consultas na
+   * janela oculta. Porta de módulos que têm rotas próprias na ponte (Equipe do Projeto,
+   * `src/equipe/agendaDaEquipe.ts`).
+   */
+  requisitarNaPonte<T>(caminho: string, corpo: unknown): Promise<T> {
+    return this.#requisitar<T>(
+      caminho,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(corpo),
+      },
+      { timeoutMs: TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS },
+    );
+  }
+
+  /**
    * Busca a Agenda de Recursos chamando `service.sbr` de DENTRO da aba ERP
    * autenticada do shell — a ACL do Sankhya nega essa chamada quando ela vem de
    * fora do navegador.

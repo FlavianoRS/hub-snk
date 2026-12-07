@@ -11,6 +11,7 @@ import {
   FavoritoDuplicadoNaImportacaoError,
   NomeDeClienteDuplicadoError,
   NomeDeProjetoDuplicadoError,
+  ProcessoDeMapeamentoDuplicadoError,
   ProjetoNaoEncontradoError,
   UrlDeLinkDuplicadaError,
 } from '../repositorioClientes.ts';
@@ -492,6 +493,8 @@ describe('RepositorioClientesArquivo — projetos', () => {
     assert.equal(projeto.nome, 'Addon Faturamento');
     assert.equal(projeto.anotacoes, '');
     assert.deepEqual(projeto.links, []);
+    assert.equal(projeto.implantationId, null);
+    assert.deepEqual(projeto.membros, []);
     assert.equal((await repositorio.buscarPorId(cliente.id))?.projetos.length, 1);
   });
 
@@ -551,6 +554,130 @@ describe('RepositorioClientesArquivo — projetos', () => {
     await assert.rejects(
       repositorio.removerProjeto(cliente.id, 'inexistente'),
       ProjetoNaoEncontradoError,
+    );
+  });
+
+  it('grava o mapeamento Etapa/Procedimento da Experience, substituindo a lista inteira', async () => {
+    const cliente = await repositorio.criar({ nome: 'Indústria Alfa' });
+    const projeto = await repositorio.adicionarProjeto(cliente.id, { nome: 'Addon' });
+
+    await repositorio.definirMapeamentoExperienceDoProjeto(cliente.id, projeto.id, [
+      { processo: 'Faturamento', stageId: 128, processesIds: [191], procedureIds: [9754] },
+    ]);
+    const atualizado = await repositorio.definirMapeamentoExperienceDoProjeto(
+      cliente.id,
+      projeto.id,
+      [{ processo: 'Compras', stageId: 200, processesIds: [1], procedureIds: [2] }],
+    );
+
+    assert.equal(atualizado.mapeamentoExperience.length, 1);
+    assert.equal(atualizado.mapeamentoExperience[0]?.processo, 'Compras');
+    assert.ok(atualizado.mapeamentoExperience[0]?.id);
+  });
+
+  it('recusa Processo repetido no mesmo mapeamento, ignorando caixa', async () => {
+    const cliente = await repositorio.criar({ nome: 'Indústria Alfa' });
+    const projeto = await repositorio.adicionarProjeto(cliente.id, { nome: 'Addon' });
+
+    await assert.rejects(
+      repositorio.definirMapeamentoExperienceDoProjeto(cliente.id, projeto.id, [
+        { processo: 'Faturamento', stageId: 128, processesIds: [191], procedureIds: [9754] },
+        { processo: 'FATURAMENTO', stageId: 200, processesIds: [1], procedureIds: [2] },
+      ]),
+      ProcessoDeMapeamentoDuplicadoError,
+    );
+  });
+
+  it('grava e limpa o implantation_id do projeto', async () => {
+    const cliente = await repositorio.criar({ nome: 'Indústria Alfa' });
+    const projeto = await repositorio.adicionarProjeto(cliente.id, { nome: 'Addon' });
+
+    const comId = await repositorio.definirImplantationIdDoProjeto(cliente.id, projeto.id, 11267);
+    assert.equal(comId.implantationId, 11267);
+
+    const semId = await repositorio.definirImplantationIdDoProjeto(cliente.id, projeto.id, null);
+    assert.equal(semId.implantationId, null);
+  });
+
+  it('grava as fases do projeto e projeto antigo nasce sem fases', async () => {
+    const cliente = await repositorio.criar({ nome: 'Indústria Alfa' });
+    const projeto = await repositorio.adicionarProjeto(cliente.id, { nome: 'Addon' });
+    assert.deepEqual(projeto.fases, []);
+
+    const comFases = await repositorio.definirFasesDoProjeto(cliente.id, projeto.id, [
+      'Configuração',
+      'GO LIVE',
+    ]);
+    assert.deepEqual(comFases.fases, ['Configuração', 'GO LIVE']);
+
+    const comAtual = await repositorio.definirFasesDoProjeto(
+      cliente.id,
+      projeto.id,
+      comFases.fases,
+      'go live',
+    );
+    assert.equal(comAtual.faseAtual, 'GO LIVE');
+    const mantida = await repositorio.definirFasesDoProjeto(cliente.id, projeto.id, [
+      'GO LIVE',
+      'Suporte',
+    ]);
+    assert.equal(mantida.faseAtual, 'GO LIVE');
+    const removida = await repositorio.definirFasesDoProjeto(cliente.id, projeto.id, ['Suporte']);
+    assert.equal(removida.faseAtual, null);
+  });
+
+  const RECURSO_DE_TESTE = {
+    codusu: 12229,
+    nomeusu: 'FLAVIANO.SANTOS',
+    codcargo: 10,
+    descrcargo: 'Consultor',
+    corHex: '#0000FF',
+    corConflitoHex: '#FF0000',
+    problemaConexao: '',
+  };
+
+  it('adiciona membro à equipe do projeto, atualizando o snapshot em vez de duplicar', async () => {
+    const cliente = await repositorio.criar({ nome: 'Indústria Alfa' });
+    const projeto = await repositorio.adicionarProjeto(cliente.id, { nome: 'Addon' });
+
+    await repositorio.adicionarMembroDoProjeto(cliente.id, projeto.id, RECURSO_DE_TESTE);
+    const repetido = await repositorio.adicionarMembroDoProjeto(cliente.id, projeto.id, {
+      ...RECURSO_DE_TESTE,
+      descrcargo: 'Consultor Sênior',
+    });
+
+    assert.equal(repetido.membros.length, 1);
+    assert.equal(repetido.membros[0]?.descrcargo, 'Consultor Sênior');
+  });
+
+  it('remove membro da equipe do projeto', async () => {
+    const cliente = await repositorio.criar({ nome: 'Indústria Alfa' });
+    const projeto = await repositorio.adicionarProjeto(cliente.id, { nome: 'Addon' });
+    await repositorio.adicionarMembroDoProjeto(cliente.id, projeto.id, RECURSO_DE_TESTE);
+
+    const atualizado = await repositorio.removerMembroDoProjeto(cliente.id, projeto.id, 12229);
+
+    assert.deepEqual(atualizado.membros, []);
+  });
+
+  it('membro sem codusu (planilha) é identificado pelo nome, sem caixa', async () => {
+    const cliente = await repositorio.criar({ nome: 'Indústria Alfa' });
+    const projeto = await repositorio.adicionarProjeto(cliente.id, { nome: 'Addon' });
+    const semPar = { ...RECURSO_DE_TESTE, codusu: null, nomeusu: 'Fulano da Silva' };
+    await repositorio.adicionarMembroDoProjeto(cliente.id, projeto.id, RECURSO_DE_TESTE);
+    await repositorio.adicionarMembroDoProjeto(cliente.id, projeto.id, semPar);
+    const repetido = await repositorio.adicionarMembroDoProjeto(cliente.id, projeto.id, semPar);
+    assert.equal(repetido.membros.length, 2);
+
+    const atualizado = await repositorio.removerMembroDoProjeto(
+      cliente.id,
+      projeto.id,
+      'FULANO DA SILVA',
+    );
+
+    assert.deepEqual(
+      atualizado.membros.map((m) => m.codusu),
+      [12229],
     );
   });
 });

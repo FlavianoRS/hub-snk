@@ -69,6 +69,7 @@ import { registrarRotasDeLembretes } from './rotas/rotasLembretes.ts';
 import { registrarRotasDeLocal } from './rotas/rotasLocal.ts';
 import { registrarRotasDeNotificacoes } from './rotas/rotasNotificacoes.ts';
 import { registrarRotasDeOs } from './rotas/rotasOs.ts';
+import { registrarEquipeNoHub } from './equipe/adaptadoresDoHub.ts';
 import { registrarRotasDeSankhya } from './rotas/rotasSankhya.ts';
 import { registrarRotasDeSistema } from './rotas/rotasSistema.ts';
 import { registrarRotasDeWebConnection } from './rotas/rotasWebConnection.ts';
@@ -429,6 +430,14 @@ async function iniciarServidor(): Promise<void> {
     },
   );
   registrarRotasDeOs(servidor, experience, repositorioDeClientes, repositorioDeConfiguracao);
+  // Equipe do Projeto (GP): módulo src/equipe, ligado ao Hub em adaptadoresDoHub.ts.
+  registrarEquipeNoHub(servidor, {
+    credenciais: credenciaisSankhya,
+    experience,
+    clientes: repositorioDeClientes,
+    enviadorDeEmail,
+    log: servidor.log,
+  });
   registrarRotasDeNotificacoes(
     servidor,
     centralDeNotificacoes,

@@ -4,6 +4,7 @@ import type {
   Cliente,
   LinkDoCliente,
   Projeto,
+  MembroDoProjeto,
   RepositorioGit,
   TipoDeBase,
 } from '../tipos.ts';
@@ -35,6 +36,13 @@ export interface DadosDeLink {
 
 export interface DadosDeProjeto {
   nome: string;
+}
+
+export interface DadosDeMapeamentoExperience {
+  processo: string;
+  stageId: number;
+  processesIds: number[];
+  procedureIds: number[];
 }
 
 /**
@@ -223,6 +231,57 @@ export interface RepositorioClientes {
     dados: DadosDeLink,
   ): Promise<LinkDoCliente>;
   removerLinkDoProjeto(idDoCliente: string, idDoProjeto: string, idDoLink: string): Promise<void>;
+
+  /**
+   * Substitui a lista inteira de uma vez (como `definirAnotacoes`) — é uma
+   * tabela pequena, mantida pelo GP, sem necessidade de CRUD por linha.
+   */
+  definirMapeamentoExperienceDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    mapeamento: DadosDeMapeamentoExperience[],
+  ): Promise<Projeto>;
+
+  /**
+   * Substitui a lista inteira; quem chama já tira repetidas e vazias. `faseAtual` omitida
+   * mantém a atual; a que não estiver na lista vira `null`.
+   */
+  definirFasesDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    fases: string[],
+    faseAtual?: string | null,
+  ): Promise<Projeto>;
+
+  /** Campos que a Equipe guarda por conta própria (meets, lembretes); `mudar` lê o atual. */
+  alterarProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    mudar: (projeto: Projeto) => Pick<Partial<Projeto>, 'meets' | 'lembretesSankhyaId'>,
+  ): Promise<Projeto>;
+
+  /** `null` limpa o campo — o projeto ainda não foi vinculado a uma implantação. */
+  definirImplantationIdDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    implantationId: number | null,
+  ): Promise<Projeto>;
+
+  /**
+   * Idempotente: adicionar quem já está na equipe (mesmo `codusu`, ou mesmo nome quando o
+   * `codusu` é nulo) só atualiza o snapshot do recurso, não duplica.
+   */
+  adicionarMembroDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    recurso: MembroDoProjeto,
+  ): Promise<Projeto>;
+  /** `chave`: o `codusu`, ou o nome de quem está na equipe sem correspondência. */
+  removerMembroDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    chave: number | string,
+  ): Promise<Projeto>;
 }
 
 export class ClienteNaoEncontradoError extends Error {
@@ -319,6 +378,13 @@ export class UrlDeLinkDuplicadaError extends Error {
   constructor(url: string) {
     super(`Este cliente já tem o link "${url}".`);
     this.name = 'UrlDeLinkDuplicadaError';
+  }
+}
+
+export class ProcessoDeMapeamentoDuplicadoError extends Error {
+  constructor(processo: string) {
+    super(`Este projeto já tem um mapeamento para o Processo "${processo}".`);
+    this.name = 'ProcessoDeMapeamentoDuplicadoError';
   }
 }
 

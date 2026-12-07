@@ -15,19 +15,19 @@ Fluxo real (repetido em 11267, 12230, 11352):
 1. `POST /persons/implantation/{id}` `{ ..., refresh_account_status: true }` — lista da aba
    Usuários com `account_status`, `has_uni_error`, `role_id`, `sinc`, `email`.
 2. `GET /persons/account/user/{person_id}` — `{ status, sankhya_id_error,
-   sankhya_id_error_message }`.
+sankhya_id_error_message }`.
 3. `POST /persons/account/resend-email` `{ person_id }` — resposta `"Email reenviado com
-   sucesso."` (HTTP 200, `response.status` 269).
+sucesso."` (HTTP 200, `response.status` 269).
 
 Valores vistos de `account_status` (lista):
 
-| Valor                     | Vezes | Quem            | Ação do GP                       |
-| ------------------------- | ----- | --------------- | -------------------------------- |
-| `ativo`                   | 51    | cliente/Sankhya | nada                             |
-| `aguardando_verificacao`  | 17    | cliente         | reenviar e-mail (visto)          |
-| `inexistente`             | 5     | cliente         | a confirmar (ver §5)             |
-| `ativo` + `has_uni_error` | 3     | cliente         | a confirmar (ver §5)             |
-| `null`                    | 114   | quase só Sankhya | nada                            |
+| Valor                     | Vezes | Quem             | Ação do GP              |
+| ------------------------- | ----- | ---------------- | ----------------------- |
+| `ativo`                   | 51    | cliente/Sankhya  | nada                    |
+| `aguardando_verificacao`  | 17    | cliente          | reenviar e-mail (visto) |
+| `inexistente`             | 5     | cliente          | a confirmar (ver §5)    |
+| `ativo` + `has_uni_error` | 3     | cliente          | a confirmar (ver §5)    |
+| `null`                    | 114   | quase só Sankhya | nada                    |
 
 Achados: a GP reenviou 4× para a mesma pessoa em 3 h (27780); `account_status` da lista pode
 ficar defasado (27782 aparece `inexistente` na lista e `ativo` no detalhe).

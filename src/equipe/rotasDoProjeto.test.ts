@@ -66,23 +66,20 @@ describe('POST /api/clientes/:id/projetos/:idProjeto/cronograma/enviar', () => {
 });
 
 describe('emailDoHub', () => {
-  const configuracao = {
-    ler: async () => ({ emailDoCliente: { assinatura: 'Eu\nDS Tech' } }),
-  } as never;
-
-  it('põe a assinatura no fim do HTML', async () => {
-    const enviados: { html: string }[] = [];
-    await emailDoHub(configuracao, {
-      enviarPeloSmtpGravado: async (m: { html?: string }) => {
-        enviados.push({ html: String(m.html) });
+  it('envia o HTML como veio, sem o rodapé automático', async () => {
+    const enviados: { html?: string; semRodape?: boolean }[] = [];
+    await emailDoHub({
+      enviarPeloSmtpGravado: async (m: { html?: string; semRodape?: boolean }) => {
+        enviados.push(m);
       },
     } as never).enviar({ assunto: 'x', texto: 'x', html: '<table></table>', para: ['a@cli.com'] });
-    assert.match(enviados[0]!.html, /<table><\/table>.*Eu<br>DS Tech/);
+    assert.equal(enviados[0]!.html, '<table></table>');
+    assert.equal(enviados[0]!.semRodape, true);
   });
 
   it('SMTP não configurado vira EmailNaoConfiguradoError', async () => {
     await assert.rejects(
-      emailDoHub(configuracao, {
+      emailDoHub({
         enviarPeloSmtpGravado: async () => {
           throw new SmtpNaoConfiguradoError();
         },

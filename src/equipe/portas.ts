@@ -30,7 +30,7 @@ export type RepositorioDaEquipe = Pick<
 
 export interface EmailDaEquipe {
   /**
-   * Envia pelo SMTP configurado no Hub, com a assinatura do usuário no fim. Sem SMTP
+   * Envia pelo SMTP configurado no Hub. Sem SMTP
    * configurado, lança `EmailNaoConfiguradoError`.
    */
   enviar(mensagem: { assunto: string; texto: string; html: string; para: string[] }): Promise<void>;

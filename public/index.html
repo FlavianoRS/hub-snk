@@ -8,6 +8,7 @@
     <title>HUB SNK</title>
     <link rel="icon" href="/img/icone-192.png" />
     <link rel="stylesheet" href="/css/styles.css" />
+    <link rel="stylesheet" href="/css/equipe.css" />
   </head>
   <body>
     <div class="aurora" aria-hidden="true"></div>
@@ -75,6 +76,17 @@
             aria-selected="false"
           >
             OS
+          </button>
+          <button
+            class="aba"
+            id="btn-visualizacao-equipes"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="visualizacao-equipes"
+            hidden
+          >
+            Equipes
           </button>
           <button
             class="aba"
@@ -178,6 +190,13 @@
         <!-- As seções são montadas pelo app.js. -->
         <div id="mount-resumo"></div>
       </div>
+
+      <div
+        id="visualizacao-equipes"
+        role="tabpanel"
+        aria-labelledby="btn-visualizacao-equipes"
+        hidden
+      ></div>
 
       <div class="layout" id="visualizacao-clientes" hidden>
         <aside class="coluna-lista">
@@ -4122,6 +4141,311 @@
           <button class="btn primario" type="submit" id="btn-enviar-relato">Enviar</button>
         </div>
       </form>
+    </dialog>
+
+    <!-- Equipe do Projeto: integração Agenda de Recursos + Experience. -->
+    <dialog
+      class="modal equipe-modal"
+      id="modal-equipe-adicionar"
+      aria-labelledby="equipe-adicionar-titulo"
+    >
+      <div class="modal-cabecalho equipe-modal-cabecalho">
+        <div>
+          <h2 id="equipe-adicionar-titulo">Adicionar pessoa à equipe</h2>
+          <p>Busca ao vivo na Agenda de Recursos · pode levar alguns segundos</p>
+        </div>
+        <button
+          class="btn tiny ghost"
+          type="button"
+          data-equipe-fechar
+          aria-label="Fechar busca de pessoas"
+        >
+          ×
+        </button>
+      </div>
+      <div class="modal-corpo">
+        <div class="campo">
+          <label for="equipe-busca">Nome ou código do usuário</label>
+          <input
+            id="equipe-busca"
+            type="search"
+            placeholder="Digite um nome ou código…"
+            autocomplete="off"
+          />
+        </div>
+        <button class="btn" id="equipe-repetir-busca" type="button">Buscar novamente</button>
+        <p class="texto-auxiliar" id="equipe-aviso-busca">
+          Busca na sua lista da Agenda de Recursos e no cadastro de usuários do ERP. Quem estiver
+          fora da sua lista entra na equipe com as OS, mas sem os eventos da Agenda no card.
+        </p>
+        <div class="equipe-resultados" id="equipe-resultados" aria-live="polite"></div>
+        <p class="erro-formulario" id="equipe-erro-busca" role="alert" hidden></p>
+      </div>
+    </dialog>
+
+    <dialog
+      class="modal largo equipe-modal equipe-modal-tarefa"
+      id="modal-equipe-reservar"
+      aria-labelledby="equipe-reservar-titulo"
+    >
+      <form id="formulario-equipe-reservar">
+        <div class="modal-cabecalho equipe-modal-cabecalho">
+          <div>
+            <h2 id="equipe-reservar-titulo">Gerar OS</h2>
+            <p>Reserve o horário na Agenda de Recursos e crie a tarefa na Experience.</p>
+          </div>
+          <button
+            class="btn tiny ghost"
+            type="button"
+            data-equipe-fechar
+            aria-label="Fechar Gerar OS"
+          >
+            ×
+          </button>
+        </div>
+        <div class="modal-corpo">
+          <div class="campo">
+            <label for="equipe-etapa">Etapa na Experience *</label>
+            <select id="equipe-etapa" name="etapa" required></select>
+            <span class="texto-auxiliar" id="equipe-ajuda-modulos"
+              >Marque o módulo inteiro ou abra as opções e marque só as que a tarefa vai
+              cobrir.</span
+            >
+            <div
+              class="equipe-modulos"
+              id="equipe-modulos"
+              role="group"
+              aria-label="Módulos da Etapa"
+              aria-describedby="equipe-ajuda-modulos"
+            ></div>
+            <button class="btn tiny ghost" type="button" id="equipe-importar-processos">
+              Importar processos da Experience
+            </button>
+          </div>
+          <div class="campo">
+            <label for="equipe-titulo">Atividade / título na Agenda *</label>
+            <input
+              id="equipe-titulo"
+              name="titulo"
+              type="text"
+              maxlength="400"
+              placeholder="Descreva a atividade"
+              required
+            />
+          </div>
+          <div class="campo">
+            <label for="equipe-executante">Executante na Agenda de Recursos *</label>
+            <select id="equipe-executante" name="codUsu" required></select>
+          </div>
+          <div class="campo">
+            <label for="equipe-data">Data da tarefa *</label>
+            <input id="equipe-data" name="data" type="date" required />
+          </div>
+          <div class="campo-duplo">
+            <div class="campo">
+              <label for="equipe-hora-inicio">Hora inicial *</label>
+              <input id="equipe-hora-inicio" name="horaInicio" type="time" required />
+            </div>
+            <div class="campo">
+              <label for="equipe-hora-fim">Hora final *</label>
+              <input id="equipe-hora-fim" name="horaFim" type="time" required />
+            </div>
+          </div>
+          <div class="campo">
+            <label for="equipe-observacao">Observação da tarefa na Experience</label>
+            <textarea
+              id="equipe-observacao"
+              name="observacao"
+              class="campo-anotacoes"
+              rows="2"
+              maxlength="500"
+              placeholder="Ex.: Operação assistida — Backoffice — Todos"
+            ></textarea>
+          </div>
+          <fieldset class="equipe-ids-experience">
+            <legend>Vínculos na Experience</legend>
+            <p class="texto-auxiliar" id="equipe-ajuda-ids">
+              O usuário da Experience é sugerido pelo login do executante (e-mail
+              login@sankhya.com.br). O pedido vem da Experience, pelo processo escolhido.
+            </p>
+            <div class="campo">
+              <label for="equipe-person-ids">ID do usuário (person_id) *</label>
+              <input
+                id="equipe-person-ids"
+                name="personId"
+                type="number"
+                min="1"
+                step="1"
+                placeholder="Ex.: 25258"
+                aria-describedby="equipe-ajuda-ids equipe-ajuda-person-ids"
+                required
+              />
+              <span class="texto-auxiliar" id="equipe-ajuda-person-ids"
+                >Uma pessoa por tarefa.</span
+              >
+            </div>
+            <div class="campo">
+              <label for="equipe-application-id">Pedido *</label>
+              <select
+                id="equipe-application-id"
+                name="applicationId"
+                aria-describedby="equipe-ajuda-ids equipe-ajuda-pedido"
+                required
+              ></select>
+              <span class="texto-auxiliar" id="equipe-ajuda-pedido"></span>
+            </div>
+          </fieldset>
+          <div class="equipe-previa" id="equipe-previa" aria-live="polite"></div>
+          <p class="texto-auxiliar">
+            O envio cria dois lançamentos reais. Se apenas um deles for gravado, confira os sistemas
+            manualmente antes de tentar novamente.
+          </p>
+          <p class="erro-formulario" id="equipe-erro-reserva" role="alert" hidden></p>
+        </div>
+        <div class="modal-rodape">
+          <button class="btn ghost" type="button" data-equipe-fechar>Cancelar</button>
+          <button class="btn primario" type="submit" id="equipe-confirmar">
+            Criar evento e tarefa
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog
+      class="modal largo equipe-modal equipe-modal-planilha"
+      id="modal-equipe-planilha"
+      aria-labelledby="equipe-planilha-titulo"
+    >
+      <div class="modal-cabecalho equipe-modal-cabecalho">
+        <div>
+          <h2 id="equipe-planilha-titulo">Importar planilha</h2>
+          <p>Nada é gravado até você confirmar. Confira e ajuste cada linha.</p>
+        </div>
+        <button
+          class="btn tiny ghost"
+          type="button"
+          data-equipe-fechar
+          aria-label="Fechar importação da planilha"
+        >
+          ×
+        </button>
+      </div>
+      <div class="modal-corpo">
+        <div class="campo">
+          <label for="equipe-planilha-arquivo">Planilha preenchida (.xlsx)</label>
+          <input
+            id="equipe-planilha-arquivo"
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          />
+          <span class="texto-auxiliar"
+            >Use o <a href="/api/equipes/planilha-modelo" download>modelo do Hub</a> ou o cronograma
+            com a aba "Cópia de Cronograma_FAP". Os consultores são comparados com os usuários do
+            projeto na Experience.</span
+          >
+        </div>
+        <div id="equipe-planilha-conteudo" aria-live="polite"></div>
+        <p class="erro-formulario" id="equipe-erro-planilha" role="alert" hidden></p>
+      </div>
+      <div class="modal-rodape">
+        <label class="equipe-reserva-pessoa">
+          <input type="checkbox" id="equipe-planilha-agenda" checked />
+          <span>Gerar na Agenda de Recursos</span>
+        </label>
+        <label class="equipe-reserva-pessoa">
+          <input type="checkbox" id="equipe-planilha-experience" />
+          <span>Gerar tarefa na Experience</span>
+        </label>
+        <label class="equipe-reserva-pessoa equipe-planilha-meet">
+          <input type="checkbox" id="equipe-planilha-meet" />
+          <span>Gerar Meet junto (um por dia e horário, consultores convidados)</span>
+        </label>
+        <button class="btn ghost" type="button" data-equipe-fechar>Fechar</button>
+        <button class="btn primario" type="button" id="equipe-planilha-gravar" disabled>
+          Gravar na Agenda
+        </button>
+      </div>
+    </dialog>
+
+    <!-- Cronograma ao cliente: reservas da Agenda deste cliente, no estilo "Nova mensagem". -->
+    <dialog
+      class="modal largo equipe-modal"
+      id="modal-equipe-dia"
+      aria-labelledby="equipe-dia-titulo"
+    >
+      <div class="modal-cabecalho equipe-modal-cabecalho">
+        <div>
+          <h2 id="equipe-dia-titulo">Lançamentos do dia</h2>
+          <p id="equipe-dia-subtitulo">Agenda de Recursos e tarefas da Experience deste projeto</p>
+        </div>
+        <button class="btn tiny ghost" type="button" data-equipe-fechar aria-label="Fechar">
+          ×
+        </button>
+      </div>
+      <div class="modal-corpo" id="equipe-dia-conteudo"></div>
+      <div class="modal-rodape">
+        <button class="btn primario" type="button" data-equipe-fechar>Concluir</button>
+      </div>
+    </dialog>
+
+    <dialog
+      class="modal largo equipe-modal equipe-modal-cronograma"
+      id="modal-equipe-cronograma"
+      aria-labelledby="equipe-cronograma-titulo"
+    >
+      <div class="modal-cabecalho equipe-modal-cabecalho">
+        <div>
+          <h2 id="equipe-cronograma-titulo">Nova mensagem · Cronograma</h2>
+          <p>Reservas da Agenda deste cliente no período (fase pelo título "Cliente - Fase | …")</p>
+        </div>
+        <button
+          class="btn tiny ghost"
+          type="button"
+          data-equipe-fechar
+          aria-label="Fechar cronograma"
+        >
+          ×
+        </button>
+      </div>
+      <div class="modal-corpo">
+        <div class="cronograma-filtros">
+          <label>De <input type="date" id="cronograma-de" /></label>
+          <label>Até <input type="date" id="cronograma-ate" /></label>
+        </div>
+        <fieldset class="cronograma-grupo">
+          <legend>Fases</legend>
+          <div class="equipe-fases" id="cronograma-fases"></div>
+        </fieldset>
+        <fieldset class="cronograma-grupo">
+          <legend>Pessoas</legend>
+          <div class="equipe-fases" id="cronograma-pessoas"></div>
+        </fieldset>
+        <div class="cronograma-email">
+          <div class="cronograma-linha">
+            <label for="cronograma-para-input">Para</label>
+            <div class="cronograma-chips" id="cronograma-para">
+              <input
+                id="cronograma-para-input"
+                type="email"
+                list="cronograma-sugestoes"
+                placeholder="Digite um e-mail e tecle Enter"
+                autocomplete="off"
+              />
+            </div>
+            <datalist id="cronograma-sugestoes"></datalist>
+          </div>
+          <div class="cronograma-linha">
+            <label for="cronograma-assunto">Assunto</label>
+            <input id="cronograma-assunto" type="text" maxlength="300" />
+          </div>
+          <div class="cronograma-previa" id="cronograma-previa" aria-live="polite"></div>
+        </div>
+        <p class="erro-formulario" id="cronograma-erro" role="alert" hidden></p>
+      </div>
+      <div class="modal-rodape">
+        <button class="btn ghost" type="button" data-equipe-fechar>Cancelar</button>
+        <button class="btn primario" type="button" id="cronograma-enviar" disabled>Enviar</button>
+      </div>
     </dialog>
 
     <!-- Assistente de boas-vindas: primeiro uso, nos três sistemas (public/js/boasVindas.js). -->

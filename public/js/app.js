@@ -23,6 +23,10 @@ import { iniciarConfiguracaoDoKanban } from './configuracaoDoKanban.js';
 import { iniciarContaDoTrello } from './contaDoTrello.js';
 import { lerArvoreDeFavoritos } from './leitorDeFavoritos.js';
 import { separarTipoDoNome } from './tipoDeBaseNoNome.js';
+import { iniciarEquipeDoProjeto } from './equipeDoProjeto.js';
+import { criarDadosReaisDaEquipe } from './equipeDoProjetoDados.js';
+import { iniciarResumoEquipes } from './resumoEquipes.js';
+import { criarDadosDoResumoEquipes } from './resumoEquipesDados.js';
 
 const CAMINHO_DA_API = '/api/clientes';
 const CAMINHO_DA_CONFIGURACAO = '/api/configuracao';
@@ -290,6 +294,7 @@ const estado = {
   /* 'clientes' ou 'local': qual das duas telas está visível. */
   /* O painel abre no Resumo do dia. */
   visualizacao: 'resumo',
+  projetoAbertoPeloResumo: null,
   basesLocais: [],
   bancosLocais: [],
   baseLocalEmEdicao: null,
@@ -453,6 +458,8 @@ const elementos = {
   indicadorWebConnection: document.getElementById('indicador-web-connection'),
 
   botaoVisualizacaoResumo: document.getElementById('btn-visualizacao-resumo'),
+  botaoVisualizacaoEquipes: document.getElementById('btn-visualizacao-equipes'),
+  visualizacaoEquipes: document.getElementById('visualizacao-equipes'),
   visualizacaoResumo: document.getElementById('visualizacao-resumo'),
   mountResumo: document.getElementById('mount-resumo'),
   dataDoResumo: document.getElementById('data-do-resumo'),
@@ -1009,6 +1016,12 @@ async function requisitar(caminho, opcoes = {}) {
     erro.configuracaoPendente = conteudo?.configuracaoPendente ?? null;
     // A instalação do Git AutoSync recusa sem o Git: a tela manda baixá-lo.
     erro.gitAusente = Boolean(conteudo?.gitAusente);
+    // Escrita na Experience que falhou no meio: pode ter sido gravada, não repetir.
+    erro.indeterminado = Boolean(conteudo?.indeterminado);
+    // Lote recusado inteiro: o motivo de cada linha (`{ indice, motivo }`).
+    erro.pendencias = Array.isArray(conteudo?.pendencias) ? conteudo.pendencias : [];
+    // Meet recusado por já existir no projeto: não abre o link no Google para salvar outro.
+    erro.meetJaGerado = Boolean(conteudo?.meetJaGerado);
     // A exclusão de coluna ou tipo do kanban em uso manda os cards que a impedem.
     erro.tarefas = Array.isArray(conteudo?.tarefas) ? conteudo.tarefas : [];
     // O Web Connection sem executável conhecido: a tela oferece o seletor.
@@ -1187,6 +1200,11 @@ const api = {
     requisitar(`${CAMINHO_DA_API}/${idDoCliente}/projetos/${idDoProjeto}/anotacoes`, {
       metodo: 'PUT',
       corpo: { anotacoes },
+    }),
+  /** Anotações já salvas do projeto -> Observações da tela Fast Track do ERP (`AD_PRJFASTTR`). */
+  gravarAnotacoesNoFastTrack: (idDoCliente, idDoProjeto) =>
+    requisitar(`${CAMINHO_DA_API}/${idDoCliente}/projetos/${idDoProjeto}/fast-track/observacoes`, {
+      metodo: 'POST',
     }),
   adicionarLinkDoProjeto: (idDoCliente, idDoProjeto, link) =>
     requisitar(`${CAMINHO_DA_API}/${idDoCliente}/projetos/${idDoProjeto}/links`, {
@@ -2433,13 +2451,27 @@ function criarCardDeProjeto(cliente, projeto) {
 
   const corpo = criarElemento('div', 'card-projeto-corpo');
   corpo.hidden = !visivel;
-  corpo.append(
+  const geral = criarElemento('div', 'equipe-projeto-geral');
+  geral.append(
     criarCampoDeAnotacoesDoProjeto(cliente, projeto),
     criarSecaoDeLinksDoProjeto(cliente, projeto),
     kanban.criarSecaoDoProjeto(cliente, projeto),
   );
+  if (podeGerenciarEquipeDoProjeto()) {
+    corpo.append(equipeDoProjeto.criarAbasDoProjeto(cliente, projeto, geral));
+  } else {
+    corpo.append(...geral.childNodes);
+  }
 
   const card = criarElemento('div', 'card card-projeto');
+  card.dataset.projetoId = projeto.id;
+  if (estado.projetoAbertoPeloResumo === projeto.id) {
+    card.append(
+      criarBotao('resumo-equipes-link', '‹ Voltar ao Resumo das equipes', () =>
+        alternarVisualizacao('equipes'),
+      ),
+    );
+  }
   card.append(cabecalho, corpo);
   return card;
 }
@@ -2649,6 +2681,16 @@ async function salvarAnotacoesDoProjeto(idDoCliente, idDoProjeto) {
   } catch (erro) {
     estado.anotacoesDoProjetoEmEdicao = { idDoCliente, idDoProjeto, texto };
     exibirAviso(`Não foi possível salvar as anotações do projeto: ${erro.message}`, 'erro');
+    return;
+  }
+
+  // GP com implantação vinculada: as anotações viram as Observações do projeto no Fast Track.
+  if (!podeGerenciarEquipeDoProjeto() || projeto.implantationId == null) return;
+  try {
+    const { id } = await api.gravarAnotacoesNoFastTrack(idDoCliente, idDoProjeto);
+    exibirAviso(`Anotações gravadas nas Observações do Fast Track (ID ${id}).`);
+  } catch (erro) {
+    exibirAviso(`Anotações salvas no Hub, mas não no Fast Track: ${erro.message}`, 'erro');
   }
 }
 
@@ -5230,6 +5272,11 @@ function alternarVisualizacao(visualizacao) {
     },
     { chave: 'os', botao: elementos.botaoVisualizacaoOs, area: elementos.visualizacaoOs },
     {
+      chave: 'equipes',
+      botao: elementos.botaoVisualizacaoEquipes,
+      area: elementos.visualizacaoEquipes,
+    },
+    {
       chave: 'contatos',
       botao: elementos.botaoVisualizacaoContatos,
       area: elementos.visualizacaoContatos,
@@ -5269,6 +5316,7 @@ function alternarVisualizacao(visualizacao) {
   if (visualizacao === 'os') {
     void widgetOsGeral.carregar();
   }
+  if (visualizacao === 'equipes') void resumoEquipes.abrir();
   if (visualizacao === 'contatos') {
     void recarregarContatos();
   }
@@ -8112,6 +8160,15 @@ function funcionalidadeVisivel(chave) {
   return !estado.funcionalidadesOcultas.has(chave);
 }
 
+// A equipe é exclusiva do GP; segue o acesso de Projetos e a restrição de Terceiro.
+function podeGerenciarEquipeDoProjeto() {
+  return (
+    estado.perfil === 'gerente-de-projeto' &&
+    !estado.terceiro &&
+    funcionalidadeVisivel('cliente.projetos')
+  );
+}
+
 /*
  * Abas do topo montadas com o conteúdo de outras funcionalidades: sem nenhuma delas
  * visível, a aba ficaria vazia. O aviso de versão do Resumo sozinho não segura a aba.
@@ -8183,6 +8240,11 @@ function aplicarAcessos({ perfil, funcionalidadesOcultas = [], terceiro = false 
   estado.perfil = perfil;
   estado.funcionalidadesOcultas = new Set(funcionalidadesOcultas);
   estado.terceiro = terceiro;
+  equipeDoProjeto.aplicarAcessos();
+  resumoEquipes.aplicarAcessos();
+  elementos.botaoVisualizacaoEquipes.hidden = !podeGerenciarEquipeDoProjeto();
+  if (estado.visualizacao === 'equipes' && !podeGerenciarEquipeDoProjeto())
+    alternarVisualizacao('clientes');
 
   // O que usa as credenciais do Sankhya sem ser aba: some junto com Agenda e OS.
   elementos.abaConfiguracaoSankhyaId.hidden = terceiro;
@@ -13812,6 +13874,9 @@ function registrarEventos() {
   elementos.botaoVisualizacaoLocal.addEventListener('click', () => alternarVisualizacao('local'));
   elementos.botaoVisualizacaoAgenda.addEventListener('click', () => alternarVisualizacao('agenda'));
   elementos.botaoVisualizacaoOs.addEventListener('click', () => alternarVisualizacao('os'));
+  elementos.botaoVisualizacaoEquipes.addEventListener('click', () =>
+    alternarVisualizacao('equipes'),
+  );
   elementos.botaoVisualizacaoContatos.addEventListener('click', () =>
     alternarVisualizacao('contatos'),
   );
@@ -14323,6 +14388,37 @@ const kanban = iniciarKanban({
     ),
 });
 
+const equipeDoProjeto = iniciarEquipeDoProjeto({
+  criarElemento,
+  criarBotao,
+  criarBotaoDeIcone,
+  iconeExpandir: ICONES.chevronBaixo,
+  exibirAviso,
+  podeGerenciar: podeGerenciarEquipeDoProjeto,
+  dados: criarDadosReaisDaEquipe(requisitar),
+});
+
+const resumoEquipes = iniciarResumoEquipes({
+  mount: elementos.visualizacaoEquipes,
+  criarElemento,
+  criarBotao,
+  dados: criarDadosDoResumoEquipes(requisitar),
+  criarLinkDaConfiguracaoDoErro,
+  podeGerenciar: podeGerenciarEquipeDoProjeto,
+  exibirAviso,
+  async abrirProjeto(cliente, projeto) {
+    estado.projetoAbertoPeloResumo = projeto.id;
+    equipeDoProjeto.selecionarEquipe(cliente.id, projeto.id);
+    estado.projetosComInformacoesVisiveis.add(projeto.id);
+    alternarVisualizacao('clientes');
+    await selecionarCliente(cliente.id, 'projetos');
+    const card = [...document.querySelectorAll('.card-projeto')].find(
+      (elemento) => elemento.dataset.projetoId === projeto.id,
+    );
+    card?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    card?.querySelector('.equipe-abas .aba.ativa')?.focus({ preventScroll: true });
+  },
+});
 const contaDoTrello = iniciarContaDoTrello({ requisitar, exibirAviso });
 
 const configuracaoDoKanban = iniciarConfiguracaoDoKanban({

@@ -22,6 +22,7 @@ import type {
   ResultadoFetch,
 } from '../sankhya/janelaAgendaOculta';
 import type { TabManager } from '../interface/tabs';
+import { tratarRotaDaEquipe } from '../equipe/rotasDaPonte';
 import { criarOcorrencia, usuarioLogado, type Resultado } from '../sankhya/ocorrencias';
 import {
   baixarAnexoDoFormulario,
@@ -433,6 +434,16 @@ export function criarBridgeServer(
         }
         return;
       }
+
+      // Equipe do Projeto (GP): gravar/cancelar evento, Meet e pesquisa de usuários.
+      if (
+        await tratarRotaDaEquipe(req, res, agenda, {
+          lerCorpo,
+          responderJson,
+          responderConsultaNaGuia,
+        })
+      )
+        return;
 
       if (req.method === 'POST' && req.url === '/agenda/negociacoes') {
         try {

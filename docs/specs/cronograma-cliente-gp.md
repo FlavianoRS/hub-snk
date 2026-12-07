@@ -11,10 +11,10 @@ tabela HTML no corpo e envia pelo SMTP já configurado para todos os e-mails do 
 
 ## 2. Fonte dos meets: ler da Agenda, guardar só o link do Meet
 
-| Opção                    | Cobre                                                      | Falta                                 |
-| ------------------------ | ---------------------------------------------------------- | ------------------------------------- |
-| Ler da Agenda de Recursos | reservas feitas pelo Hub, pela planilha e direto no Sankhya | link do Meet (Agenda não guarda)      |
-| Guardar meets no Hub     | link do Meet                                               | tudo que foi reservado antes/fora do Hub |
+| Opção                     | Cobre                                                       | Falta                                    |
+| ------------------------- | ----------------------------------------------------------- | ---------------------------------------- |
+| Ler da Agenda de Recursos | reservas feitas pelo Hub, pela planilha e direto no Sankhya | link do Meet (Agenda não guarda)         |
+| Guardar meets no Hub      | link do Meet                                                | tudo que foi reservado antes/fora do Hub |
 
 **Decisão (aprovada pelo usuário em 2026-11-05)**: base = eventos da Agenda que a guia Equipe já carrega
 (`GET .../equipe`, `eventos` filtrados pelos `codusu` da equipe). Quando `criarMeetNoGoogle`
@@ -31,7 +31,7 @@ cronograma ganha o link casando por `inicio`+`fim`. Sem meet gravado, coluna Mee
   **Meets gerados antes desta versão não estão guardados** e não aparecem.
 - **Quais reservas** (corrigido em 2026-11-05 com dados reais): as do cliente na prática vêm
   como `[SAR #1445] AMATOOLS COMERCIAL E IMPORTA`, parceiro `AMATOOLS COMERCIAL E IMPORTADORA
-  LTDA` — quase nunca no formato do Hub. O backend marca `doCliente` (`eventoDoCliente`) quando
+LTDA` — quase nunca no formato do Hub. O backend marca `doCliente` (`eventoDoCliente`) quando
   o parceiro ou o título (sem `[SAR #n]`) casa com o nome do cliente, mesmo critério da aba
   Agenda e das OS (`chaveNome`/`nomesCorrespondem`, `nomesCompletos`). Evento de outro cliente
   na agenda da mesma pessoa fica de fora.
@@ -65,7 +65,8 @@ cronograma ganha o link casando por `inicio`+`fim`. Sem meet gravado, coluna Mee
 - `POST /api/google/meet` (já existe): ao voltar `ok`, grava em `Projeto.meets`.
 - `POST /api/clientes/:id/projetos/:idProjeto/cronograma/enviar` `{ para[], assunto, html }`:
   Zod valida e-mails (1..50), manda via `EnviadorDeEmail` com `para`; 409 se já há envio do
-  projeto em andamento. Assinatura: reaproveita `emailDoCliente.assinatura`.
+  projeto em andamento. Sai com `semRodape` (escrito pelo GP, não é notificação), sem
+  assinatura: este Hub ainda não tem a assinatura do e-mail ao cliente.
 - HTML montado no frontend por função pura em `equipeDoProjetoDados.js` (agrupar eventos,
   extrair fase, montar tabela com escape) — o Hub é local e de um usuário só.
 
@@ -79,4 +80,5 @@ cronograma ganha o link casando por `inicio`+`fim`. Sem meet gravado, coluna Mee
 
 - Texto do corpo antes/depois da tabela.
 - Cc/Cco: fora até alguém pedir.
-- Assinatura do Gmail não é acessível pelo SMTP; vale a assinatura de Configurações.
+- Assinatura do Gmail não é acessível pelo SMTP; quando o Hub tiver a assinatura do e-mail
+  ao cliente em Configurações, o adaptador `emailDoHub` passa a usá-la.

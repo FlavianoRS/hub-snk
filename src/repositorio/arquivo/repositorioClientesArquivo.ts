@@ -5,7 +5,9 @@ import type {
   Base,
   Cliente,
   LinkDoCliente,
+  MapeamentoEtapaExperience,
   Projeto,
+  MembroDoProjeto,
   RepositorioGit,
 } from '../../tipos.ts';
 import {
@@ -26,6 +28,7 @@ import {
   LinkNaoEncontradoError,
   NomeDeClienteDuplicadoError,
   NomeDeProjetoDuplicadoError,
+  ProcessoDeMapeamentoDuplicadoError,
   ProjetoNaoEncontradoError,
   RepositorioDuplicadoNaImportacaoError,
   RepositorioNaoEncontradoError,
@@ -39,6 +42,7 @@ import {
   type DadosDeImportacaoDeCadastro,
   type DadosDeImportacaoDeRepositorio,
   type DadosDeLink,
+  type DadosDeMapeamentoExperience,
   type DadosDeProjeto,
   type DadosDeRepositorio,
   type RepositorioClientes,
@@ -69,6 +73,15 @@ function chaveAchatadaDeNome(valor: string): string {
     .replace(DIACRITICOS, '')
     .toLocaleLowerCase('pt-BR')
     .replace(FORA_DE_LETRA_OU_DIGITO, '');
+}
+
+/** Membro com `codusu` casa pelo código; sem (inserido pela planilha), pelo nome, sem caixa. */
+function mesmoMembro(membro: MembroDoProjeto, chave: number | string): boolean {
+  return typeof chave === 'number'
+    ? membro.codusu === chave
+    : membro.codusu === null &&
+        membro.nomeusu.trim().toLocaleLowerCase('pt-BR') ===
+          chave.trim().toLocaleLowerCase('pt-BR');
 }
 
 /*
@@ -552,6 +565,10 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
         nome: dados.nome.trim(),
         anotacoes: '',
         links: [],
+        mapeamentoExperience: [],
+        implantationId: null,
+        fases: [],
+        membros: [],
         criadoEm: agora,
         atualizadoEm: agora,
       };
@@ -615,6 +632,165 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
       const projetoAtualizado: Projeto = {
         ...(cliente.projetos[posicao] as Projeto),
         anotacoes,
+        atualizadoEm: new Date().toISOString(),
+      };
+      const projetos = [...cliente.projetos];
+      projetos[posicao] = projetoAtualizado;
+
+      await this.#substituirCliente(clientes, { ...cliente, projetos });
+      return projetoAtualizado;
+    });
+  }
+
+  async definirMapeamentoExperienceDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    mapeamento: DadosDeMapeamentoExperience[],
+  ): Promise<Projeto> {
+    return this.#fila.enfileirar(async () => {
+      const clientes = await this.#carregar();
+      const cliente = this.#obterCliente(clientes, idDoCliente);
+      const posicao = this.#obterPosicaoDoProjeto(cliente, idDoProjeto);
+      this.#garantirProcessosDeMapeamentoUnicos(mapeamento);
+
+      const mapeamentoExperience: MapeamentoEtapaExperience[] = mapeamento.map((item) => ({
+        id: randomUUID(),
+        processo: item.processo.trim(),
+        stageId: item.stageId,
+        processesIds: item.processesIds,
+        procedureIds: item.procedureIds,
+      }));
+
+      const projetoAtualizado: Projeto = {
+        ...(cliente.projetos[posicao] as Projeto),
+        mapeamentoExperience,
+        atualizadoEm: new Date().toISOString(),
+      };
+      const projetos = [...cliente.projetos];
+      projetos[posicao] = projetoAtualizado;
+
+      await this.#substituirCliente(clientes, { ...cliente, projetos });
+      return projetoAtualizado;
+    });
+  }
+
+  async definirFasesDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    fases: string[],
+    faseAtual?: string | null,
+  ): Promise<Projeto> {
+    return this.#fila.enfileirar(async () => {
+      const clientes = await this.#carregar();
+      const cliente = this.#obterCliente(clientes, idDoCliente);
+      const posicao = this.#obterPosicaoDoProjeto(cliente, idDoProjeto);
+      const atual = cliente.projetos[posicao] as Projeto;
+      const escolhida = (faseAtual === undefined ? atual.faseAtual : faseAtual)?.toLocaleLowerCase(
+        'pt-BR',
+      );
+
+      const projetoAtualizado: Projeto = {
+        ...atual,
+        fases,
+        faseAtual: fases.find((f) => f.toLocaleLowerCase('pt-BR') === escolhida) ?? null,
+        atualizadoEm: new Date().toISOString(),
+      };
+      const projetos = [...cliente.projetos];
+      projetos[posicao] = projetoAtualizado;
+
+      await this.#substituirCliente(clientes, { ...cliente, projetos });
+      return projetoAtualizado;
+    });
+  }
+
+  async alterarProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    mudar: (projeto: Projeto) => Pick<Partial<Projeto>, 'meets' | 'lembretesSankhyaId'>,
+  ): Promise<Projeto> {
+    return this.#fila.enfileirar(async () => {
+      const clientes = await this.#carregar();
+      const cliente = this.#obterCliente(clientes, idDoCliente);
+      const posicao = this.#obterPosicaoDoProjeto(cliente, idDoProjeto);
+      const atual = cliente.projetos[posicao] as Projeto;
+
+      const projetoAtualizado: Projeto = {
+        ...atual,
+        ...mudar(atual),
+        atualizadoEm: new Date().toISOString(),
+      };
+      const projetos = [...cliente.projetos];
+      projetos[posicao] = projetoAtualizado;
+
+      await this.#substituirCliente(clientes, { ...cliente, projetos });
+      return projetoAtualizado;
+    });
+  }
+
+  async definirImplantationIdDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    implantationId: number | null,
+  ): Promise<Projeto> {
+    return this.#fila.enfileirar(async () => {
+      const clientes = await this.#carregar();
+      const cliente = this.#obterCliente(clientes, idDoCliente);
+      const posicao = this.#obterPosicaoDoProjeto(cliente, idDoProjeto);
+
+      const projetoAtualizado: Projeto = {
+        ...(cliente.projetos[posicao] as Projeto),
+        implantationId,
+        atualizadoEm: new Date().toISOString(),
+      };
+      const projetos = [...cliente.projetos];
+      projetos[posicao] = projetoAtualizado;
+
+      await this.#substituirCliente(clientes, { ...cliente, projetos });
+      return projetoAtualizado;
+    });
+  }
+
+  async adicionarMembroDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    recurso: MembroDoProjeto,
+  ): Promise<Projeto> {
+    return this.#fila.enfileirar(async () => {
+      const clientes = await this.#carregar();
+      const cliente = this.#obterCliente(clientes, idDoCliente);
+      const posicao = this.#obterPosicaoDoProjeto(cliente, idDoProjeto);
+      const projeto = cliente.projetos[posicao] as Projeto;
+
+      const semEle = projeto.membros.filter(
+        (membro) => !mesmoMembro(membro, recurso.codusu ?? recurso.nomeusu),
+      );
+      const projetoAtualizado: Projeto = {
+        ...projeto,
+        membros: [...semEle, recurso],
+        atualizadoEm: new Date().toISOString(),
+      };
+      const projetos = [...cliente.projetos];
+      projetos[posicao] = projetoAtualizado;
+
+      await this.#substituirCliente(clientes, { ...cliente, projetos });
+      return projetoAtualizado;
+    });
+  }
+
+  async removerMembroDoProjeto(
+    idDoCliente: string,
+    idDoProjeto: string,
+    chave: number | string,
+  ): Promise<Projeto> {
+    return this.#fila.enfileirar(async () => {
+      const clientes = await this.#carregar();
+      const cliente = this.#obterCliente(clientes, idDoCliente);
+      const posicao = this.#obterPosicaoDoProjeto(cliente, idDoProjeto);
+      const projeto = cliente.projetos[posicao] as Projeto;
+
+      const projetoAtualizado: Projeto = {
+        ...projeto,
+        membros: projeto.membros.filter((membro) => !mesmoMembro(membro, chave)),
         atualizadoEm: new Date().toISOString(),
       };
       const projetos = [...cliente.projetos];
@@ -745,6 +921,18 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
 
     if (conflito) {
       throw new UrlDeLinkDuplicadaError(url.trim());
+    }
+  }
+
+  /** A lista inteira é substituída a cada chamada, então a unicidade é checada dentro dela mesma. */
+  #garantirProcessosDeMapeamentoUnicos(mapeamento: DadosDeMapeamentoExperience[]): void {
+    const vistos = new Set<string>();
+    for (const item of mapeamento) {
+      const alvo = normalizarParaComparacao(item.processo);
+      if (vistos.has(alvo)) {
+        throw new ProcessoDeMapeamentoDuplicadoError(item.processo.trim());
+      }
+      vistos.add(alvo);
     }
   }
 
@@ -1086,7 +1274,17 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
             repositorio,
         ),
         links: cliente.links ?? [],
-        projetos: cliente.projetos ?? [],
+        // Campos novos: projeto gravado antes deles não tem, nascem vazios/nulos.
+        projetos: (cliente.projetos ?? []).map((projeto) => ({
+          ...projeto,
+          mapeamentoExperience: Array.isArray(projeto.mapeamentoExperience)
+            ? projeto.mapeamentoExperience
+            : [],
+          implantationId:
+            typeof projeto.implantationId === 'number' ? projeto.implantationId : null,
+          fases: Array.isArray(projeto.fases) ? projeto.fases : [],
+          membros: Array.isArray(projeto.membros) ? projeto.membros : [],
+        })),
         // Campo novo: arquivo de antes desta versão não tem, nasce vazio (cai no `nome`).
         nomesCompletos: Array.isArray(cliente.nomesCompletos) ? cliente.nomesCompletos : [],
       }),

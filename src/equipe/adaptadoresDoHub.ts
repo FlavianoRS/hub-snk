@@ -6,32 +6,27 @@
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { SmtpNaoConfiguradoError, type EnviadorDeEmail } from '../notificacoes/enviadorDeEmail.ts';
 import type { RepositorioClientes } from '../repositorio/repositorioClientes.ts';
-import type { RepositorioConfiguracao } from '../repositorio/repositorioConfiguracao.ts';
 import type { Credenciais } from '../sankhya/credenciais.ts';
 import type { Experience } from '../sankhya/experience.ts';
 import { registrarEquipe } from './index.ts';
 import { EmailNaoConfiguradoError, type EmailDaEquipe } from './portas.ts';
 
-const escaparHtml = (texto: string) => texto.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-/** Envio pelo SMTP gravado no Hub, com a assinatura do e-mail ao cliente no fim. */
+/**
+ * Envio pelo SMTP gravado no Hub. O cronograma vai ao cliente escrito pelo GP, não é
+ * notificação: sai sem o rodapé automático, como o e-mail avulso.
+ */
 export function emailDoHub(
-  configuracao: Pick<RepositorioConfiguracao, 'ler'>,
   enviadorDeEmail: Pick<EnviadorDeEmail, 'enviarPeloSmtpGravado'>,
 ): EmailDaEquipe {
   return {
     async enviar({ assunto, texto, html, para }) {
-      const { emailDoCliente } = await configuracao.ler();
-      const assinatura = emailDoCliente.assinatura.trim();
       try {
         await enviadorDeEmail.enviarPeloSmtpGravado({
           assunto,
           texto,
-          html: assinatura
-            ? `${html}<p style="font-family:Arial,sans-serif;font-size:13px;">--<br>${escaparHtml(assinatura).replaceAll('\n', '<br>')}</p>`
-            : html,
+          html,
           para,
-          assinatura,
+          semRodape: true,
         });
       } catch (erro) {
         if (erro instanceof SmtpNaoConfiguradoError)
@@ -49,7 +44,6 @@ export function registrarEquipeNoHub(
     credenciais: Credenciais;
     experience: Experience;
     clientes: RepositorioClientes;
-    configuracao: RepositorioConfiguracao;
     enviadorDeEmail: EnviadorDeEmail;
     log: FastifyBaseLogger;
   },
@@ -58,7 +52,7 @@ export function registrarEquipeNoHub(
     ponte: hub.credenciais,
     experience: hub.experience,
     repositorio: hub.clientes,
-    email: emailDoHub(hub.configuracao, hub.enviadorDeEmail),
+    email: emailDoHub(hub.enviadorDeEmail),
     log: hub.log,
   });
 }

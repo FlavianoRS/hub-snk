@@ -290,6 +290,32 @@ export class Experience {
     );
   }
 
+  /**
+   * Requisição autenticada crua, com a mesma sessão, fila e timeout: base dos módulos que
+   * falam com a API por conta própria (Equipe do Projeto, `src/equipe/experienceDaEquipe.ts`).
+   * Sem sessão ou com 401/403 lança `SessaoExpiradaError`; o resto volta para quem chamou.
+   */
+  async requisitar(caminho: string, init: RequestInit = {}): Promise<Response> {
+    const token = await this.#token();
+    const resposta = await filaDeChamadasNaExperience.executar(() =>
+      fetch(`${API}${caminho}`, {
+        ...init,
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${token}`,
+          ...init.headers,
+        },
+        signal: AbortSignal.timeout(30_000),
+      }),
+    );
+    if (resposta.status === 401 || resposta.status === 403) {
+      throw new SessaoExpiradaError(
+        'o Sankhya Experience recusou a sessão (o token dura 72h) — capture a sessão de novo',
+      );
+    }
+    return resposta;
+  }
+
   /** Uma chamada avulsa, fora do padrão paginado. */
   async #chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
     const token = await this.#token();

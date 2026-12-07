@@ -371,7 +371,7 @@ function salaDoMeet(url: string): string | null {
  * quando há um produto entre o `(KHTML, like Gecko)` e o `Chrome/` — é onde o Chromium
  * põe o nome do app, sem os espaços.
  */
-function userAgentDeNavegador(padrao: string): string {
+export function userAgentDeNavegador(padrao: string): string {
   return padrao.replace(/\(KHTML, like Gecko\).*?Chrome\//, '(KHTML, like Gecko) Chrome/');
 }
 
