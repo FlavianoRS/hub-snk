@@ -4,6 +4,13 @@
  * `docs/specs/reserva-agenda-recursos-gp.md` seções 4 e 6): a janela, a fila e o relogin são
  * do shell e chegam pela porta `ChamadorDoErp`.
  */
+import { corpoDoLoadRecords, registrosDoLoadRecords } from '../sankhya/servico/respostaSankhya';
+import {
+  corpoDasObservacoes,
+  criterioDaFap,
+  ENTIDADE_FAST_TRACK,
+  idDoFastTrack,
+} from '../sankhya/servico/fastTrackDoErp';
 
 /** O que a janela oculta devolve de uma chamada ao `service.sbr`. */
 export interface ResultadoDoErp {
@@ -130,6 +137,26 @@ export function cancelarEvento(erp: ChamadorDoErp, nuEvento: number): Promise<Re
 }
 
 /**
+ * Marca como Confirmado um evento que já está na Agenda (a Nova Tarefa da Experience recusa
+ * evento não confirmado). Altera só `CONFIRMADO` pelo `DatasetSP.save`, no formato do Fast
+ * Track: o `salvarEvento` regrava o evento inteiro e o `carregarAgendas` não traz `NUMOS`,
+ * então regravar por ele apagaria o vínculo do evento com a OS.
+ * ponytail: payload não capturado ao vivo para `EventoAgendado`; se o ERP recusar, a Nova
+ * Tarefa mostra o erro e pede a confirmação manual. Capturar a edição na Agenda se recusar.
+ */
+export function confirmarEvento(erp: ChamadorDoErp, nuEvento: number): Promise<ResultadoDoErp> {
+  return erp.chamarServico('mge@DatasetSP.save', {
+    clientEventList: { clientEvent: [{ $: 'br.com.sankhya.actionbutton.clientconfirm' }] },
+    dataSetID: '00E',
+    entityName: 'EventoAgendado',
+    fields: ['NUEVENTO', 'CONFIRMADO'],
+    ignoreListenerMethods: '',
+    records: [{ pk: { NUEVENTO: String(nuEvento) }, values: { '1': 'S' } }],
+    standAlone: false,
+  });
+}
+
+/**
  * Pesquisa no cadastro de usuários (TSIUSU) — a mesma do "+ Adicionar" do filtro de
  * executantes da Agenda, capturada ao vivo em 2026-10-28 (spec seção 6). Acha quem não está
  * na lista de executantes do usuário.
@@ -161,4 +188,36 @@ export async function pesquisarUsuarios(
   } catch (erro) {
     return { ok: false, erro: `pesquisa de usuários respondeu fora do esperado: ${String(erro)}` };
   }
+}
+
+/**
+ * Sobrescreve as Observações (`AD_PRJFASTTR.OBSERVACOES`) do projeto Fast Track da FAP com as
+ * anotações do projeto no Hub. Acha o `ID` por `NUFAP`; nenhum ou mais de um projeto com a
+ * FAP é erro, sem gravar. Payloads em `../sankhya/servico/fastTrackDoErp.ts`.
+ */
+export async function gravarObservacoesDoFastTrack(
+  erp: ChamadorDoErp,
+  nufap: number,
+  observacoes: string,
+): Promise<{ ok: true; id: number } | { ok: false; erro: string }> {
+  const lido = await erp.chamarServico(
+    'mge@CRUDServiceProvider.loadRecords',
+    corpoDoLoadRecords(ENTIDADE_FAST_TRACK, 'ID,NUFAP', criterioDaFap(nufap)),
+  );
+  if (!lido.ok) return { ok: false, erro: lido.erro ?? 'o ERP recusou a busca do Fast Track' };
+  let registros: Record<string, string>[];
+  try {
+    registros = registrosDoLoadRecords(JSON.parse(lido.conteudo ?? '{}').responseBody);
+  } catch {
+    return { ok: false, erro: 'a busca do Fast Track respondeu fora do esperado' };
+  }
+  const achado = idDoFastTrack(registros, nufap);
+  if (!achado.ok) return achado;
+
+  const salvo = await erp.chamarServico(
+    'mge@DatasetSP.save',
+    corpoDasObservacoes(achado.id, observacoes),
+  );
+  if (!salvo.ok) return { ok: false, erro: salvo.erro ?? 'o ERP recusou gravar no Fast Track' };
+  return achado;
 }

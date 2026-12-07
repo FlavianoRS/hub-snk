@@ -34,6 +34,7 @@ import {
   pendentesDoSankhyaId,
   situacaoDoSankhyaId,
   membroDaPessoa,
+  pessoaExperiencePeloLogin,
 } from './equipeDoProjetoDados.js';
 
 const STATUS = {
@@ -1373,10 +1374,10 @@ export function iniciarEquipeDoProjeto({
             equipe.osDisponiveis ? 'h' : '',
           ],
           [
-            'OS abertas',
+            'OS atrasadas',
             'lista',
-            equipe.osDisponiveis ? resumo.abertas : '—',
-            'aguardando conclusão',
+            equipe.osDisponiveis ? equipe.tarefasAtrasadas.length : '—',
+            'status Atrasada na Experience, de todo o projeto',
           ],
           [
             'OS concluídas',
@@ -1393,9 +1394,9 @@ export function iniciarEquipeDoProjeto({
           if (unidade) numero.append(' ', el('small', null, unidade));
           tile.append(topo, numero, el('p', 'equipe-tile-nota', nota));
           tiles.append(tile);
-          if (nomeDoIcone === 'lista' && equipe.osDisponiveis && resumo.abertas)
+          if (nomeDoIcone === 'lista' && equipe.osDisponiveis && equipe.tarefasAtrasadas.length)
             detalheDasAbertas = expandirTile(contexto, tile, 'os-abertas', () =>
-              osAbertasPorPessoa(equipe.os),
+              atrasadasPorPessoa(equipe.tarefasAtrasadas),
             );
         }
         tiles.append(tileDaFaseAtual(contexto));
@@ -1499,7 +1500,8 @@ export function iniciarEquipeDoProjeto({
       guardar(meet || null);
       return meet;
     } catch (falha) {
-      guardar(null);
+      // Já gerado: o Meet guardado fica como está (com o link dele, se tiver).
+      if (!falha.meetJaGerado) guardar(null);
       throw falha;
     }
   }
@@ -1536,11 +1538,10 @@ export function iniciarEquipeDoProjeto({
     return painel;
   }
 
-  /** OS abertas agrupadas por pessoa, com dia e horário de cada uma. */
-  function osAbertasPorPessoa(ordens) {
+  /** Tarefas com status Atrasada do projeto, agrupadas por pessoa, com dia e horário. */
+  function atrasadasPorPessoa(tarefas) {
     const porPessoa = new Map();
-    for (const os of ordens.filter((o) => o.status === 'aberta'))
-      porPessoa.set(os.pessoa, [...(porPessoa.get(os.pessoa) ?? []), os]);
+    for (const os of tarefas) porPessoa.set(os.pessoa, [...(porPessoa.get(os.pessoa) ?? []), os]);
     const lista = el('div', 'equipe-abertas');
     for (const [pessoa, abertas] of [...porPessoa].sort(([a], [b]) => a.localeCompare(b))) {
       const grupo = el('div', 'equipe-abertas-pessoa');
@@ -1559,7 +1560,11 @@ export function iniciarEquipeDoProjeto({
         item.append(
           el('span', 'equipe-abertas-dia', os.dia ? dia(os.dia) : 'sem data'),
           el('span', null, horario),
-          el('span', 'texto-auxiliar', `OS #${os.id} · ${horas(os.horas)} · ${os.statusOriginal}`),
+          el(
+            'span',
+            'texto-auxiliar',
+            [os.etapa, os.processo || os.procedimento].filter(Boolean).join(' / ') || 'Atrasada',
+          ),
         );
         itens.append(item);
       }
@@ -1670,20 +1675,30 @@ export function iniciarEquipeDoProjeto({
    */
   async function salvarMeets(contexto, meets) {
     const falhas = [];
+    const jaGerados = [];
     for (const { logins, ...registro } of meets) {
       const endereco = enderecoDoMeet(registro.titulo, logins, registro);
       try {
         await salvarMeet(contexto, endereco, registro);
       } catch (falha) {
-        falhas.push({ endereco, falha });
+        if (falha.meetJaGerado) jaGerados.push(falha);
+        else falhas.push({ endereco, falha });
       }
     }
     for (const { endereco } of falhas) window.open(endereco, '_blank', 'noopener');
+    const salvos = meets.length - falhas.length - jaGerados.length;
+    const partes = [
+      ...(salvos ? [`${salvos} Meet(s) salvo(s) na sua agenda e convites enviados`] : []),
+      ...(falhas.length
+        ? [
+            `${falhas.length} aberto(s) no Google para conferir e salvar (${mensagemDaFalha(falhas[0].falha)})`,
+          ]
+        : []),
+      ...jaGerados.map(mensagemDaFalha),
+    ];
     return {
-      falhou: falhas.length > 0,
-      texto: falhas.length
-        ? `${meets.length - falhas.length} Meet(s) salvo(s); ${falhas.length} abertos no Google para conferir e salvar (${mensagemDaFalha(falhas[0].falha)})`
-        : `${meets.length} Meet(s) salvo(s) na sua agenda e convites enviados`,
+      falhou: falhas.length > 0 || jaGerados.length > 0,
+      texto: partes.join('; ') || 'Nenhum Meet para gerar',
     };
   }
 
@@ -2444,7 +2459,16 @@ export function iniciarEquipeDoProjeto({
       ajuda.textContent = `Encontrado pelo e-mail ${email}. Confira antes de lançar.`;
     } catch (falha) {
       if (versao !== versaoPersonId) return;
-      ajuda.textContent = `${mensagemDaFalha(falha)} Informe o person_id manualmente.`;
+      const achada = pessoaExperiencePeloLogin(
+        contextoReserva?.equipe.pessoasExperience ?? [],
+        pessoa.nomeusu,
+      );
+      if (achada) {
+        campo('personId').value = String(achada.personId);
+        ajuda.textContent = `Achado pelo nome entre os usuários da implantação: ${achada.nome} (${achada.email || 'sem e-mail'}). Confira antes de lançar.`;
+      } else {
+        ajuda.textContent = `${mensagemDaFalha(falha)} Informe o person_id da Experience manualmente — não é o código de usuário do ERP (${pessoa.codusu}).`;
+      }
     }
     atualizarPrevia();
   }

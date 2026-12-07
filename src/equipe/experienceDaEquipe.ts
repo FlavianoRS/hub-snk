@@ -300,6 +300,17 @@ export class ExperienceDaEquipe {
     return codparc;
   }
 
+  /** FAP (`impl.fap_number`) da implantação: liga o projeto ao Fast Track do ERP por `NUFAP`. */
+  async fapDaImplantacao(implantationId: number): Promise<number | null> {
+    let fap: number | null = null;
+    await this.#varrerImplantacoes(['fap_number'], (linha) => {
+      if (Number(linha['id']) !== implantationId) return false;
+      fap = Number(linha['fap_number']) || null;
+      return true;
+    });
+    return fap;
+  }
+
   /**
    * Implantações com este FAP (`impl.fap_number`), para o GP vincular o projeto pela FAP
    * em vez do `implantation_id`. Normalmente uma só.
@@ -348,15 +359,17 @@ export class ExperienceDaEquipe {
   /**
    * Tarefas abertas de `personId`. `quemConsulta` vai no caminho: na tela da GP é o
    * `person_id` dela, com a pessoa consultada só no filtro `users` (gravação 2026-11-05).
+   * `status` restringe o filtro da tela (o card da equipe usa só `['Atrasada']`).
    */
   tarefas(
     projetoId: number,
     personId: number,
     quemConsulta = personId,
+    status: string[] = STATUS_TAREFA,
   ): Promise<TarefaExperience[]> {
     return this.#paginar(
       `/tasks/filtering/implantation/${projetoId}/person/${quemConsulta}`,
-      { status: STATUS_TAREFA, users: [personId] },
+      { status, users: [personId] },
       (linha) => ({
         id: Number(linha['id']),
         taskDate: texto(linha['task_date']),

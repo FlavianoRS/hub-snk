@@ -280,6 +280,24 @@ const eventoVazio: EventoAgenda = {
  * `implantationId` cadastrado). Sem tradução para o formato de card do mock: quem lê aqui
  * monta a tela a partir dos tipos reais (`RecursoAgenda`, `EventoAgenda`, `OrdemExperience`).
  */
+/**
+ * Meet do projeto que impede gerar outro: mesmo dia e horário que encosta (igual ou
+ * sobreposto). Vale também o guardado sem link — o link abriu no navegador e o GP pode ter
+ * salvo à mão; gerar de novo duplicava o evento no Google (logs da GP, 01 e 02/12).
+ */
+export function meetJaGerado(
+  meets: MeetDoProjeto[],
+  alvo: { data: string; inicio: string; fim: string },
+): MeetDoProjeto | undefined {
+  return meets.find((m) => m.data === alvo.data && m.inicio < alvo.fim && m.fim > alvo.inicio);
+}
+
+/** "02/12/2026 09:00–12:00 "OACO · Simulação"". */
+function descreverMeet(meet: MeetDoProjeto): string {
+  const data = meet.data.split('-').reverse().join('/');
+  return `${data} ${meet.inicio}–${meet.fim}${meet.titulo ? ` "${meet.titulo}"` : ''}`;
+}
+
 const esquemaDoMeet = z.object({
   url: z.string().startsWith('https://calendar.google.com/calendar/render?'),
   /** Presente (Meet com data), o Meet fica no projeto: é a fonte do cronograma do cliente. */
@@ -318,10 +336,27 @@ export function registrarRotasDeEquipeDoProjeto(
     }
   };
 
-  /** Salva o Meet pela janela oculta do shell; erro = a tela abre o link para o GP salvar. */
+  /**
+   * Salva o Meet pela janela oculta do shell; erro = a tela abre o link para o GP salvar.
+   * Meet do projeto no mesmo dia com horário que encosta neste: recusa com `meetJaGerado`
+   * (a tela não abre o link), em vez de criar outro evento no Google.
+   */
   servidor.post('/api/google/meet', async (requisicao, resposta) => {
     const dados = esquemaDoMeet.safeParse(requisicao.body ?? {});
     if (!dados.success) return responderErroDeValidacao(resposta, dados.error);
+    const alvo = dados.data.projeto;
+    if (alvo) {
+      const cliente = await repositorioClientes.buscarPorId(alvo.id);
+      const existente = meetJaGerado(
+        cliente?.projetos.find((p) => p.id === alvo.idProjeto)?.meets ?? [],
+        alvo,
+      );
+      if (existente)
+        return resposta.status(409).send({
+          mensagem: `Meet já gerado para ${descreverMeet(existente)}${existente.link ? ` (${existente.link})` : ' — o Hub não confirmou esse no Google: confira o seu Google Agenda'}; nada foi criado`,
+          meetJaGerado: true,
+        });
+    }
     let resultado: { meet: string } | null = null;
     let falha: unknown = null;
     try {
@@ -329,7 +364,6 @@ export function registrarRotasDeEquipeDoProjeto(
     } catch (erro) {
       falha = erro;
     }
-    const alvo = dados.data.projeto;
     if (alvo) {
       // Sem salvar sozinho a tela abre o link para o GP salvar: guarda assim mesmo, sem link.
       const { id, idProjeto, ...meet } = { ...alvo, link: resultado?.meet || null };
@@ -483,8 +517,9 @@ export function registrarRotasDeEquipeDoProjeto(
     }
 
     try {
-      const [ordens, pessoas] = await Promise.all([
-        experience.ordens(projeto.implantationId, null, periodo.data.de, periodo.data.ate),
+      const implantationId = projeto.implantationId;
+      const [ordens, pessoas, quemConsulta] = await Promise.all([
+        experience.ordens(implantationId, null, periodo.data.de, periodo.data.ate),
         // Sem a lista de pessoas a tela ainda mostra equipe e OS: o erro vira aviso.
         experience
           .pessoasDoProjeto(projeto.implantationId, true)
@@ -493,7 +528,48 @@ export function registrarRotasDeEquipeDoProjeto(
             if (erro instanceof SessaoExpiradaError) throw erro;
             return { lista: [], aviso: `Usuários do projeto na Experience: ${erro.message}` };
           }),
+        // Sem o `person_id` de quem consulta, cada pessoa consulta as próprias tarefas.
+        experience.descobrirPersonId().catch((erro: Error) => {
+          if (erro instanceof SessaoExpiradaError) throw erro;
+          return null;
+        }),
       ]);
+      // Pedido da GP (04/12): o card "OS atrasadas" mostra só as tarefas com status
+      // "Atrasada" na Experience, do projeto inteiro. Antes lia as OS já lançadas (status de
+      // aceite Gerado/Aceite não gerado), onde "Atrasada" não existe. A tela de tarefas filtra
+      // uma pessoa por vez (`users`), então é uma consulta por pessoa do projeto.
+      const atrasadas = (
+        await Promise.all(
+          pessoas.lista.map((pessoa) =>
+            experience
+              .tarefas(implantationId, pessoa.personId, quemConsulta ?? pessoa.personId, [
+                'Atrasada',
+              ])
+              .then((tarefas) =>
+                tarefas
+                  .filter((tarefa) => tarefa.taskStatus === 'Atrasada')
+                  .map((tarefa) => ({
+                    id: tarefa.id,
+                    pessoa: pessoa.nome,
+                    dia: tarefa.dia,
+                    horaInicio: tarefa.horaInicio,
+                    horaFim: tarefa.horaFim,
+                    etapa: tarefa.etapa,
+                    processo: tarefa.processo,
+                    procedimento: tarefa.procedimento,
+                  })),
+              )
+              .catch((erro: Error) => {
+                if (erro instanceof SessaoExpiradaError) throw erro;
+                requisicao.log.warn(
+                  { personId: pessoa.personId, mensagem: erro.message },
+                  'equipe: tarefas atrasadas da pessoa',
+                );
+                return [];
+              }),
+          ),
+        )
+      ).flat();
       // Homologação com a GP: a resposta não vai para o log; sem isto, lista vazia e erro
       // ficam iguais vistos de fora.
       requisicao.log.info(
@@ -505,21 +581,24 @@ export function registrarRotasDeEquipeDoProjeto(
             // 0 com usuário chave no projeto = o campo "Processo" tem outro nome na resposta.
             comProcesso: pessoas.lista.filter((p) => p.processo).length,
             os: ordens.length,
+            tarefasAtrasadas: atrasadas.length,
             aviso: pessoas.aviso,
           },
         },
         'equipe: usuários da Experience',
       );
-      const os: OrdemComMembro[] = ordens.map((ordem) => ({
-        ...ordem,
-        codusuResolvido: resolverMembroDaOrdem(ordem, projeto.membros),
-      }));
+      const comMembro = (lista: typeof ordens): OrdemComMembro[] =>
+        lista.map((ordem) => ({
+          ...ordem,
+          codusuResolvido: resolverMembroDaOrdem(ordem, projeto.membros),
+        }));
       return {
         membros: projeto.membros,
         eventos,
         meets: projeto.meets ?? [],
         implantationId: projeto.implantationId,
-        os,
+        os: comMembro(ordens),
+        tarefasAtrasadas: atrasadas,
         pessoasExperience: pessoas.lista,
         avisoPessoas: pessoas.aviso,
         lembretesSankhyaId: projeto.lembretesSankhyaId ?? {},
@@ -764,6 +843,41 @@ export function registrarRotasDeEquipeDoProjeto(
         }
       }
       return { resultados };
+    },
+  );
+
+  /**
+   * Leva as anotações do projeto (já salvas no Hub) para as Observações da tela Fast Track do
+   * ERP (`AD_PRJFASTTR.OBSERVACOES`), sobrescrevendo. O projeto Fast Track sai da FAP da
+   * implantação vinculada na Experience.
+   */
+  servidor.post(
+    '/api/clientes/:id/projetos/:idProjeto/fast-track/observacoes',
+    async (requisicao, resposta) => {
+      const parametros = esquemaDeParametrosDeProjeto.safeParse(requisicao.params);
+      if (!parametros.success) return responderErroDeValidacao(resposta, parametros.error);
+
+      const cliente = await repositorioClientes.buscarPorId(parametros.data.id);
+      const projeto = cliente?.projetos.find((p) => p.id === parametros.data.idProjeto);
+      if (!projeto) return resposta.status(404).send({ mensagem: 'Projeto não encontrado.' });
+      if (projeto.implantationId === null)
+        return resposta.status(409).send({
+          mensagem: 'Vincule a implantação da Experience ao projeto para gravar no Fast Track.',
+        });
+
+      try {
+        const fap = await experience.fapDaImplantacao(projeto.implantationId);
+        if (fap === null)
+          return resposta.status(409).send({
+            mensagem: `A implantação ${projeto.implantationId} não tem FAP na Experience.`,
+          });
+        const { id } = await agendaDaEquipe.gravarObservacoesNoFastTrack(fap, projeto.anotacoes);
+        return { id, fap };
+      } catch (erro) {
+        if (erro instanceof SessaoExpiradaError)
+          return resposta.status(409).send({ mensagem: erro.message, sessaoExpirada: true });
+        return responderErroDaAgenda(resposta, erro);
+      }
     },
   );
 }

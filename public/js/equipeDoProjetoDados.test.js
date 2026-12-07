@@ -28,7 +28,19 @@ import {
   eventosDaReserva,
   fasesDaReserva,
   modulosDaFase,
+  pessoaExperiencePeloLogin,
 } from './equipeDoProjetoDados.js';
+
+test('person_id pelo nome quando o e-mail do login não existe na Experience', () => {
+  const pessoas = [
+    { personId: 501, nome: 'Paulo Henrique Aquino', email: 'paulo.h@cliente.com' },
+    { personId: 502, nome: 'Paulo Souza', email: '' },
+    { personId: 503, nome: 'Ana Aquino', email: '' },
+  ];
+  assert.equal(pessoaExperiencePeloLogin(pessoas, 'PAULO.AQUINO')?.personId, 501);
+  assert.equal(pessoaExperiencePeloLogin(pessoas, 'PAULO'), null, 'dois Paulos: não chuta');
+  assert.equal(pessoaExperiencePeloLogin(pessoas, 'JOSE.SILVA'), null);
+});
 
 const periodo = { de: '2026-11-01', ate: '2026-11-30' };
 const projeto = {
@@ -254,6 +266,19 @@ test('traduz OS sem perder status, horas longas ou ordens sem membro; mascara ou
     proprio: false,
     doCliente: false,
   });
+});
+
+test('tarefas atrasadas do projeto passam como vieram; sem o campo, lista vazia', async () => {
+  const atrasada = { id: 7, pessoa: 'André', dia: '2026-10-02', etapa: 'Planejamento' };
+  const dados = criarDadosReaisDaEquipe(async (url) =>
+    url === '/api/sankhya/credenciais'
+      ? { credenciais: [] }
+      : respostaEquipe({ tarefasAtrasadas: [atrasada] }),
+  );
+  const equipe = await dados.lerEquipe('a', 'b', periodo);
+  assert.deepEqual(equipe.tarefasAtrasadas, [atrasada]);
+  const semCampo = await criarDadosReaisDaEquipe(async () => respostaEquipe()).lerEquipe('a', 'b');
+  assert.deepEqual(semCampo.tarefasAtrasadas, []);
 });
 
 test('ausência de implantação mantém aviso e distingue OS indisponíveis de zero OS', async () => {

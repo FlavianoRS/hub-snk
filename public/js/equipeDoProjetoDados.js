@@ -380,6 +380,23 @@ export const conviteDoMeet = (p) =>
  * Membro da equipe que é esta pessoa da Experience: pelo `person_id`, pelo login do e-mail
  * corporativo (`nome.sobrenome` = `nomeusu` do ERP) ou, sem codusu, pelo nome.
  */
+/**
+ * Plano B do person_id quando o e-mail `login@sankhya.com.br` não existe na Experience (23/11:
+ * PAULO.AQUINO deu 404 e a GP digitou o codUsu no lugar): procura o login entre os usuários da
+ * implantação pelo nome. Só devolve quando há exatamente uma pessoa com todas as partes do login.
+ */
+export function pessoaExperiencePeloLogin(pessoasExperience, login) {
+  const partes = semAcento(login)
+    .split(/[.\s_-]+/)
+    .filter(Boolean);
+  if (!partes.length) return null;
+  const candidatas = pessoasExperience.filter((p) => {
+    const palavras = semAcento(p.nome).split(' ');
+    return partes.every((parte) => palavras.includes(parte));
+  });
+  return candidatas.length === 1 ? candidatas[0] : null;
+}
+
 export function membroDaPessoa(membros, pessoa) {
   const login = loginDoEmail(pessoa.email);
   return (
@@ -639,6 +656,8 @@ export function criarDadosReaisDaEquipe(requisitar) {
         eventos: equipe.eventos,
         meets: equipe.meets ?? [],
         os: (equipe.os ?? []).map(traduzirOs),
+        // Tarefas com status "Atrasada" na Experience, do projeto inteiro (não do período).
+        tarefasAtrasadas: equipe.tarefasAtrasadas ?? [],
         osDisponiveis: equipe.os !== null,
         avisoOs: equipe.avisoOs,
         implantationId: equipe.implantationId,

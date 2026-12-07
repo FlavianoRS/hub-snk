@@ -7,9 +7,20 @@ import { RecusaDaExperienceError, type ExperienceDaEquipe } from './experienceDa
 import type { RepositorioClientes } from '../repositorio/repositorioClientes.ts';
 import {
   escolhaNoMapeamento,
+  explicarRecusa,
   mapeamentoDosProcedimentos,
   registrarRotasDeNovaTarefa,
 } from './rotasNovaTarefa.ts';
+
+describe('explicarRecusa', () => {
+  it('aponta o person_id quando a Experience não verifica a agenda no OM', () => {
+    assert.match(
+      explicarRecusa('Não foi possível verificar os agendamentos no SankhyaOM. Tente novamente.'),
+      /person_id.*não o código de usuário do ERP/,
+    );
+    assert.equal(explicarRecusa('Consultor indisponível.'), 'Consultor indisponível.');
+  });
+});
 
 function servidorCom(personIdDoEmail: (email: string) => Promise<number | null>) {
   const servidor = Fastify();
@@ -90,6 +101,7 @@ describe('POST /api/clientes/:id/projetos/:idProjeto/nova-tarefa', () => {
       de: string;
       ate: string;
       oque: string;
+      confirmado?: 'S' | 'N';
     }[],
   ) => ({
     conteudo: JSON.stringify({
@@ -110,6 +122,7 @@ describe('POST /api/clientes/:id/projetos/:idProjeto/nova-tarefa', () => {
                   CODPARC: { $: e.codparc ? String(e.codparc) : '' },
                   DESCRABREV: { $: e.oque },
                   USULANCADOR: { $: 'RAPHAELA.BORGES' },
+                  CONFIRMADO: { $: e.confirmado ?? 'S' },
                 },
               })),
             },
@@ -206,6 +219,56 @@ describe('POST /api/clientes/:id/projetos/:idProjeto/nova-tarefa', () => {
     assert.equal(gravados.length, 0);
     assert.equal(tarefas.length, 1);
     assert.match(resposta.json().mensagem, /já existia.*reaproveitado/);
+  });
+
+  it('evento reaproveitado não confirmado: confirma antes; sem conseguir, 409 sem lançar', async () => {
+    const naoConfirmado = {
+      nu: 9,
+      codusu: 12229,
+      codparc: 85482,
+      de: '29/10/2026 08:00',
+      ate: '29/10/2026 18:00',
+      oque: 'OACO',
+      confirmado: 'N' as const,
+    };
+    for (const falhar of [false, true]) {
+      const tarefas: unknown[] = [];
+      const confirmados: number[] = [];
+      const { credenciais } = credenciaisCom([naoConfirmado]);
+      Object.assign(credenciais as object, {
+        confirmarEventoNaAgenda: async (nu: number) => {
+          if (falhar) throw new Error('Não autorizado.');
+          confirmados.push(nu);
+        },
+      });
+      const servidor = Fastify();
+      registrarRotasDeNovaTarefa(
+        servidor,
+        credenciais,
+        {
+          parceiroDaImplantacao: async () => 85482,
+          criarTarefa: async (dados: unknown) => (tarefas.push(dados), {}),
+        } as never,
+        repositorio,
+      );
+      const resposta = await servidor.inject({
+        method: 'POST',
+        url: `/api/clientes/${idCliente}/projetos/${idProjeto}/nova-tarefa`,
+        payload: corpo,
+      });
+      if (falhar) {
+        assert.equal(resposta.statusCode, 409);
+        assert.equal(tarefas.length, 0);
+        assert.match(
+          resposta.json().mensagem,
+          /não está confirmado.*Não autorizado.*"Confirmado"/s,
+        );
+      } else {
+        assert.equal(resposta.statusCode, 200);
+        assert.deepEqual(confirmados, [9]);
+        assert.equal(tarefas.length, 1);
+      }
+    }
   });
 
   it('horário com agendamento de outro cliente: 409 sem gravar nada', async () => {

@@ -57,6 +57,11 @@ export class AgendaDaEquipe {
     return this.#ponte.requisitarNaPonte('/agenda/salvar-evento', evento);
   }
 
+  /** Marca o evento como Confirmado (só `CONFIRMADO`): a Nova Tarefa da Experience exige. */
+  confirmarEventoNaAgenda(nuEvento: number): Promise<ConsultaNaGuia> {
+    return this.#ponte.requisitarNaPonte('/agenda/confirmar-evento', { nuEvento });
+  }
+
   /** Exclui (cancela) o evento na Agenda de Recursos — `AgendaRecursosSP.cancelarEvento`. */
   cancelarEventoNaAgenda(nuEvento: number): Promise<ConsultaNaGuia> {
     return this.#ponte.requisitarNaPonte('/agenda/cancelar-evento', { nuEvento });
@@ -76,6 +81,14 @@ export class AgendaDaEquipe {
    */
   pesquisarUsuariosDoErp(termo: string): Promise<ConsultaNaGuia> {
     return this.#ponte.requisitarNaPonte('/usuarios/pesquisar', { termo });
+  }
+
+  /**
+   * Sobrescreve as Observações do projeto Fast Track (`AD_PRJFASTTR.OBSERVACOES`) da FAP.
+   * Devolve o `ID` gravado; sem projeto ou com mais de um na FAP, a ponte recusa (409).
+   */
+  gravarObservacoesNoFastTrack(nufap: number, observacoes: string): Promise<{ id: number }> {
+    return this.#ponte.requisitarNaPonte('/fast-track/observacoes', { nufap, observacoes });
   }
 }
 

@@ -123,6 +123,42 @@ export function situacaoNaAgenda(
   return sobrepostos.length ? { tipo: 'ocupado', eventos: sobrepostos } : { tipo: 'livre' };
 }
 
+/**
+ * Recusa da Experience com a pista do que conferir. "Não foi possível verificar os agendamentos
+ * no SankhyaOM" veio, em 23/11, de person_id errado (a GP digitou o codUsu do ERP depois que o
+ * e-mail do executante não foi achado), não do horário: a Experience não liga a pessoa ao OM.
+ */
+export function explicarRecusa(mensagem: string): string {
+  if (/verificar os agendamentos/i.test(mensagem))
+    return `${mensagem} Confira o "Usuário na Experience" (person_id): ele tem que ser o da pessoa na Experience, não o código de usuário do ERP.`;
+  if (/não está confirmado/i.test(mensagem))
+    return `${mensagem} O agendamento usado pelo Hub está confirmado, mas a Experience ainda vê outro não confirmado nesse horário: abra a Agenda de Recursos, confirme o agendamento do executante nesse dia e lance de novo.`;
+  return mensagem;
+}
+
+/**
+ * A Experience só gera a OS sobre agendamento confirmado no OM ("O agendamento identificado no
+ * OM ainda não está confirmado"). Evento reaproveitado com `CONFIRMADO = 'N'` (a reserva de dias
+ * grava assim) é confirmado antes de lançar. `null` = pode lançar; texto = por que não deu,
+ * com o que o GP faz — nada foi lançado na Experience.
+ */
+export async function garantirConfirmado(
+  agenda: Pick<AgendaDaEquipe, 'confirmarEventoNaAgenda'>,
+  evento: EventoAgenda,
+): Promise<string | null> {
+  if (evento.confirmado !== 'N') return null;
+  const manual = `abra a Agenda de Recursos, dê duplo clique no agendamento, marque "Confirmado", salve e lance de novo.`;
+  if (evento.nuevento === null)
+    return `O agendamento ${descreverEvento(evento)} não está confirmado na Agenda de Recursos e a Experience só gera a OS sobre agendamento confirmado: ${manual}`;
+  try {
+    await agenda.confirmarEventoNaAgenda(evento.nuevento);
+    evento.confirmado = 'S';
+    return null;
+  } catch (erro) {
+    return `O agendamento ${descreverEvento(evento)} não está confirmado na Agenda de Recursos e o Hub não conseguiu confirmá-lo (${(erro as Error).message}). A Experience só gera a OS sobre agendamento confirmado: ${manual}`;
+  }
+}
+
 /** "OACO - Simulação (GUSTAVO.PARAGUAI, 09:00–12:00, lançado por RAPHAELA.BORGES)". */
 export function descreverEvento(evento: EventoAgenda): string {
   const oque = evento.descrabrev || evento.nomeparc || 'evento sem descrição';
@@ -419,6 +455,14 @@ export function registrarRotasDeNovaTarefa(
             { novaTarefa: { ...contexto, nuEvento: existente.nuevento } },
             'nova-tarefa: evento já existia na Agenda',
           );
+          const naoConfirmado = await garantirConfirmado(agendaDaEquipe, existente);
+          if (naoConfirmado) {
+            registrador?.warn(
+              { novaTarefa: { ...contexto, nuEvento: existente.nuevento } },
+              'nova-tarefa: agendamento não confirmado',
+            );
+            return resposta.status(409).send({ mensagem: naoConfirmado });
+          }
         } else {
           const agenda = await agendaDaEquipe.salvarEventoNaAgenda({
             titulo: pedido.titulo,
@@ -499,8 +543,8 @@ export function registrarRotasDeNovaTarefa(
           );
           return resposta.status(409).send({
             mensagem: desfeito
-              ? `A Experience recusou a tarefa: ${erro.message} O evento criado agora na Agenda foi excluído — nada ficou gravado.`
-              : `${naAgenda}, mas a Experience recusou a tarefa: ${erro.message} Nada foi gravado na Experience; o evento continua na Agenda (exclua pelo duplo clique no dia, se não for usar).`,
+              ? `A Experience recusou a tarefa: ${explicarRecusa(erro.message)} O evento criado agora na Agenda foi excluído — nada ficou gravado.`
+              : `${naAgenda}, mas a Experience recusou a tarefa: ${explicarRecusa(erro.message)} Nada foi gravado na Experience; o evento continua na Agenda (exclua pelo duplo clique no dia, se não for usar).`,
           });
         }
         return resposta.status(502).send({
@@ -593,6 +637,11 @@ export function registrarRotasDeNovaTarefa(
             );
             continue;
           }
+          const naoConfirmado = await garantirConfirmado(agendaDaEquipe, situacao.evento);
+          if (naoConfirmado) {
+            pendente(naoConfirmado);
+            continue;
+          }
           prontas[indice] = {
             implantationId,
             stageId: escolha.stageId,
@@ -636,7 +685,7 @@ export function registrarRotasDeNovaTarefa(
               sessaoExpirada: true,
               indeterminado: true,
             });
-          resultados.push({ situacao: 'erro', mensagem: (erro as Error).message });
+          resultados.push({ situacao: 'erro', mensagem: explicarRecusa((erro as Error).message) });
         }
       }
       registrador?.info(

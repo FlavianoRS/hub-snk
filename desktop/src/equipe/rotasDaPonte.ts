@@ -1,6 +1,7 @@
 /**
  * Rotas da ponte do desktop que só a Equipe do Projeto (GP) usa: gravar e cancelar evento na
- * Agenda de Recursos, salvar o Meet no Google e pesquisar usuários do ERP. O backend chama
+ * Agenda de Recursos, salvar o Meet no Google, pesquisar usuários do ERP e gravar as
+ * Observações do projeto Fast Track (`AD_PRJFASTTR`). O backend chama
  * estas rotas por `src/equipe/agendaDaEquipe.ts`. Entram na ponte com uma linha em
  * `backend/bridgeServer.ts` (`tratarRotaDaEquipe`).
  */
@@ -8,6 +9,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { logEvento } from '../log';
 import {
   cancelarEvento,
+  confirmarEvento,
+  gravarObservacoesDoFastTrack,
   pesquisarUsuarios,
   salvarEvento,
   type ChamadorDoErp,
@@ -73,7 +76,8 @@ export async function tratarRotaDaEquipe(
     return true;
   }
 
-  if (req.url === '/agenda/cancelar-evento') {
+  if (req.url === '/agenda/cancelar-evento' || req.url === '/agenda/confirmar-evento') {
+    const confirmar = req.url === '/agenda/confirmar-evento';
     try {
       const corpo = JSON.parse((await lerCorpo(req)) || '{}') as { nuEvento?: unknown };
       const nuEvento = Number(corpo.nuEvento);
@@ -81,9 +85,20 @@ export async function tratarRotaDaEquipe(
         responderJson(res, 400, { erro: 'informe { nuEvento } numérico' });
         return true;
       }
-      const resultado = await cancelarEvento(erp, nuEvento);
-      if (resultado.ok) logEvento('agenda-evento-cancelado', { nuEvento });
-      responderConsultaNaGuia(res, resultado, 'cancelar-evento');
+      const resultado = confirmar
+        ? await confirmarEvento(erp, nuEvento)
+        : await cancelarEvento(erp, nuEvento);
+      logEvento(
+        confirmar
+          ? resultado.ok
+            ? 'agenda-evento-confirmado'
+            : 'agenda-evento-nao-confirmado'
+          : resultado.ok
+            ? 'agenda-evento-cancelado'
+            : 'agenda-evento-nao-cancelado',
+        { nuEvento, ...(resultado.ok ? {} : { erro: resultado.erro }) },
+      );
+      responderConsultaNaGuia(res, resultado, confirmar ? 'confirmar-evento' : 'cancelar-evento');
     } catch (err) {
       responderJson(res, 500, { erro: String(err) });
     }
@@ -100,6 +115,28 @@ export async function tratarRotaDaEquipe(
       const resultado = await criarMeetNoGoogle(corpo.url);
       if (resultado.ok) responderJson(res, 200, { meet: resultado.meet });
       else responderJson(res, 409, { erro: resultado.erro });
+    } catch (err) {
+      responderJson(res, 500, { erro: String(err) });
+    }
+    return true;
+  }
+
+  if (req.url === '/fast-track/observacoes') {
+    try {
+      const corpo = JSON.parse((await lerCorpo(req)) || '{}') as {
+        nufap?: unknown;
+        observacoes?: unknown;
+      };
+      const nufap = Number(corpo.nufap);
+      if (!Number.isInteger(nufap) || nufap <= 0 || typeof corpo.observacoes !== 'string') {
+        responderJson(res, 400, { erro: 'informe { nufap, observacoes }' });
+        return true;
+      }
+      const resultado = await gravarObservacoesDoFastTrack(erp, nufap, corpo.observacoes);
+      if (resultado.ok) {
+        logEvento('fast-track-observacoes-gravadas', { id: resultado.id });
+        responderJson(res, 200, { id: resultado.id });
+      } else responderJson(res, 409, { erro: resultado.erro });
     } catch (err) {
       responderJson(res, 500, { erro: String(err) });
     }

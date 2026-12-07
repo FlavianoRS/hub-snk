@@ -272,25 +272,31 @@ describe('Meet gravado e lembrete do Sankhya ID', () => {
     return { servidor, projeto: () => projeto };
   }
 
-  it('Meet com data fica no projeto, substituindo o do mesmo horário', async () => {
+  it('Meet com data fica no projeto; outro no mesmo horário ou sobreposto é recusado', async () => {
     const { servidor, projeto } = servidorCom(async () => {});
-    const payload = {
-      url: 'https://calendar.google.com/calendar/render?action=TEMPLATE',
-      projeto: {
-        id: ID_CLIENTE,
-        idProjeto: ID_PROJETO,
-        data: '2026-11-10',
-        inicio: '09:00',
-        fim: '10:00',
-      },
-    };
-    for (let i = 0; i < 2; i++)
-      assert.equal(
-        (await servidor.inject({ method: 'POST', url: '/api/google/meet', payload })).statusCode,
-        200,
-      );
+    const gerar = (inicio: string, fim: string) =>
+      servidor.inject({
+        method: 'POST',
+        url: '/api/google/meet',
+        payload: {
+          url: 'https://calendar.google.com/calendar/render?action=TEMPLATE',
+          projeto: { id: ID_CLIENTE, idProjeto: ID_PROJETO, data: '2026-11-10', inicio, fim },
+        },
+      });
+    assert.equal((await gerar('09:00', '10:00')).statusCode, 200);
+    for (const [inicio, fim] of [
+      ['09:00', '10:00'],
+      ['09:30', '10:30'],
+    ]) {
+      const repetido = await gerar(inicio!, fim!);
+      assert.equal(repetido.statusCode, 409);
+      assert.equal(repetido.json().meetJaGerado, true);
+      assert.match(repetido.json().mensagem, /Meet já gerado para 10\/11\/2026 09:00–10:00/);
+    }
+    assert.equal((await gerar('10:00', '11:00')).statusCode, 200);
     assert.deepEqual(projeto().meets, [
       { data: '2026-11-10', inicio: '09:00', fim: '10:00', link: 'https://meet.google.com/abc' },
+      { data: '2026-11-10', inicio: '10:00', fim: '11:00', link: 'https://meet.google.com/abc' },
     ]);
   });
 
@@ -351,6 +357,7 @@ describe('POST /api/google/meet guarda o Meet mesmo quando o shell falha', () =>
       } as unknown as AgendaDaEquipe,
       {} as ExperienceDaEquipe,
       {
+        buscarPorId: async () => ({ projetos: [projeto] }),
         alterarProjeto: async (_c: string, _p: string, mudar: (p: unknown) => object) => {
           projeto = { ...projeto, ...mudar(projeto) };
           return projeto;
@@ -385,6 +392,126 @@ describe('POST /api/google/meet guarda o Meet mesmo quando o shell falha', () =>
         convidados: [{ codusu: 13274, nome: 'RAPHAELA.BORGES' }],
         link: null,
       },
+    ]);
+  });
+});
+
+describe('POST .../fast-track/observacoes', () => {
+  const ID_CLIENTE = '11111111-1111-4111-8111-111111111111';
+  const ID_PROJETO = '22222222-2222-4222-8222-222222222222';
+  const url = `/api/clientes/${ID_CLIENTE}/projetos/${ID_PROJETO}/fast-track/observacoes`;
+
+  function servidorDoFastTrack(
+    implantationId: number | null,
+    gravados: [number, string][],
+    fap: number | null = 34403,
+  ) {
+    const servidor = Fastify();
+    registrarRotasDeEquipeDoProjeto(
+      servidor,
+      {
+        gravarObservacoesNoFastTrack: async (nufap: number, observacoes: string) => {
+          gravados.push([nufap, observacoes]);
+          return { id: 97 };
+        },
+      } as unknown as AgendaDaEquipe,
+      { fapDaImplantacao: async () => fap } as unknown as ExperienceDaEquipe,
+      {
+        buscarPorId: async () => ({
+          id: ID_CLIENTE,
+          projetos: [{ id: ID_PROJETO, implantationId, anotacoes: '19/11: Aguardando cliente' }],
+        }),
+      } as unknown as RepositorioClientes,
+    );
+    return servidor;
+  }
+
+  it('grava as anotações salvas do projeto no Fast Track da FAP da implantação', async () => {
+    const gravados: [number, string][] = [];
+    const resposta = await servidorDoFastTrack(1234, gravados).inject({ method: 'POST', url });
+    assert.equal(resposta.statusCode, 200);
+    assert.deepEqual(resposta.json(), { id: 97, fap: 34403 });
+    assert.deepEqual(gravados, [[34403, '19/11: Aguardando cliente']]);
+  });
+
+  it('sem implantação vinculada ou sem FAP, recusa sem chamar o ERP', async () => {
+    const gravados: [number, string][] = [];
+    const semImplantacao = await servidorDoFastTrack(null, gravados).inject({
+      method: 'POST',
+      url,
+    });
+    assert.equal(semImplantacao.statusCode, 409);
+    const semFap = await servidorDoFastTrack(1234, gravados, null).inject({ method: 'POST', url });
+    assert.equal(semFap.statusCode, 409);
+    assert.match(semFap.json().mensagem, /não tem FAP/);
+    assert.deepEqual(gravados, []);
+  });
+});
+
+describe('GET .../equipe: tarefas atrasadas', () => {
+  const ID_CLIENTE = '11111111-1111-4111-8111-111111111111';
+  const ID_PROJETO = '22222222-2222-4222-8222-222222222222';
+  const url = `/api/clientes/${ID_CLIENTE}/projetos/${ID_PROJETO}/equipe?de=2026-12-01&ate=2026-12-05`;
+
+  it('traz só tarefas com status Atrasada, uma consulta por pessoa do projeto', async () => {
+    const consultas: unknown[][] = [];
+    const tarefa = (id: number, taskStatus: string) => ({
+      id,
+      taskDate: '01/12/2026',
+      dia: '2026-12-01',
+      procedimento: 'Treinamento',
+      etapa: 'Planejamento',
+      processo: 'Compras',
+      taskStatus,
+      horaInicio: '',
+      horaFim: '',
+      pedido: '',
+      observacoes: '',
+      bruto: {},
+    });
+    const servidor = Fastify();
+    registrarRotasDeEquipeDoProjeto(
+      servidor,
+      {
+        consultarAgendaDeRecursos: async () => ({
+          conteudo: JSON.stringify({
+            status: '1',
+            responseBody: {
+              timeLine: { lane: [{ properties: { CODUSU: { $: '1' }, NOMEUSU: { $: 'X' } } }] },
+            },
+          }),
+        }),
+      } as unknown as AgendaDaEquipe,
+      {
+        parceiroDaImplantacao: async () => null,
+        ordens: async () => [],
+        descobrirPersonId: async () => 900,
+        pessoasDoProjeto: async () => [
+          { personId: 1, nome: 'André Segatto' },
+          { personId: 2, nome: 'Thiago Bonatti' },
+        ],
+        tarefas: async (...args: unknown[]) => {
+          consultas.push(args);
+          return args[1] === 1 ? [tarefa(10, 'Atrasada'), tarefa(11, 'Hoje')] : [];
+        },
+      } as unknown as ExperienceDaEquipe,
+      {
+        buscarPorId: async () => ({
+          id: ID_CLIENTE,
+          projetos: [{ id: ID_PROJETO, implantationId: 1234, membros: [], anotacoes: '' }],
+        }),
+      } as unknown as RepositorioClientes,
+    );
+
+    const resposta = await servidor.inject({ method: 'GET', url });
+    assert.equal(resposta.statusCode, 200, resposta.body);
+    assert.deepEqual(
+      resposta.json().tarefasAtrasadas.map((t: { id: number; pessoa: string }) => [t.id, t.pessoa]),
+      [[10, 'André Segatto']],
+    );
+    assert.deepEqual(consultas, [
+      [1234, 1, 900, ['Atrasada']],
+      [1234, 2, 900, ['Atrasada']],
     ]);
   });
 });

@@ -578,6 +578,15 @@ ligou o evento do OM ao projeto sozinha, pelo parceiro; o `/tasks/insert` deu 20
 batem com os eventos aceitos). Correção: `Experience.parceiroDaImplantacao` → `codParc` no
 `salvarEvento` (Nova Tarefa e lote). **Homologar com a GP.**
 
+**"Não foi possível verificar os agendamentos no SankhyaOM" = person_id errado (23/11,
+`backend.log` da GP).** Três tentativas para PAULO.AQUINO (codUsu 13273), 23/11 10:00–18:00, sobre
+evento 48703391 de 09:00–18:00 (reaproveitado). `por-login` deu 404 (não há
+`paulo.aquino@sankhya.com.br` na Experience) e a GP digitou o person_id: 12373 e depois 13273 — o
+codUsu. A recusa não é do horário parcial (o Hub já reaproveita evento que cobre a janela, e a
+Experience aceitou janela parcial em 05/11). Correções: sem e-mail, o modal procura o login pelo nome
+entre os usuários da implantação (`pessoaExperiencePeloLogin`, só com um candidato) e avisa que não é
+o codUsu; a recusa ganha a pista do person_id (`explicarRecusa`). Falta o person_id real do Paulo.
+
 **Antes de gravar, conferir a agenda (pedido da GP em 16/11 — havia duplicidade).** Nova Tarefa e
 lote leem a Agenda do dia ao vivo: evento do mesmo parceiro cobrindo o horário é reaproveitado
 (não grava outro, segue para a tarefa); qualquer outro agendamento que encosta no horário (outro
