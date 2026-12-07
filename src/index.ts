@@ -50,6 +50,7 @@ import { SolicitacoesDeServico, type SolicitanteDaDs } from './sankhya/solicitac
 import { registrarAutenticacaoDoPainel } from './rotas/seguranca/autenticacaoDoPainel.ts';
 import { registrarProtecaoDeOrigem } from './rotas/seguranca/protecaoDeOrigem.ts';
 import { registrarRotasDeAtalhos } from './rotas/rotasAtalhos.ts';
+import { registrarRotasDeGuias } from './rotas/rotasGuias.ts';
 import { registrarRotasDeBackup } from './rotas/rotasBackup.ts';
 import { registrarRotasDaContaDoGoogle } from './rotas/rotasDrive.ts';
 import { registrarRotasDeSuporte } from './rotas/rotasSuporte.ts';
@@ -62,6 +63,7 @@ import { registrarRotasDeEmail } from './rotas/rotasEmail.ts';
 import { registrarRotasDeGit } from './rotas/rotasGit.ts';
 import { registrarRotasDeKanban } from './rotas/rotasKanban.ts';
 import { registrarRotasDeMcp } from './rotas/rotasMcp.ts';
+import { registrarRotasDoTrello } from './rotas/rotasTrello.ts';
 import { registrarRotasDeAgenda } from './rotas/rotasAgenda.ts';
 import { registrarRotasDeLembretes } from './rotas/rotasLembretes.ts';
 import { registrarRotasDeLocal } from './rotas/rotasLocal.ts';
@@ -73,6 +75,8 @@ import { registrarRotasDeWebConnection } from './rotas/rotasWebConnection.ts';
 import { analisarEscopo } from './kanban/ia/analiseDeEscopo.ts';
 import { ArquivoDeTarefas } from './kanban/arquivoDeTarefas.ts';
 import { KanbanDosProjetos } from './kanban/kanbanDosProjetos.ts';
+import { ContaDoTrello, CofreDoTrelloNaPonte } from './kanban/trello/contaDoTrello.ts';
+import { PublicacaoNoTrello } from './kanban/trello/publicacaoNoTrello.ts';
 import { AgendaRecursos } from './sankhya/agenda.ts';
 import { importarAgendaDoPeriodo, situacaoDoDiaDoParceiro } from './sankhya/consultasDaAgenda.ts';
 import { Credenciais } from './sankhya/credenciais.ts';
@@ -302,6 +306,23 @@ async function iniciarServidor(): Promise<void> {
     registrador: servidor.log,
     arquivoDeTarefas,
   });
+  const contaDoTrello = new ContaDoTrello(
+    configuracao.chaveDaApiDoTrello,
+    new CofreDoTrelloNaPonte(ponteDoDesktop),
+  );
+  const publicacaoNoTrello = new PublicacaoNoTrello({
+    diretorioDeDados: configuracao.diretorioDeDados,
+    kanban: kanbanDosProjetos,
+    conta: contaDoTrello,
+    nomeDoCliente: async (clienteId) =>
+      (await repositorioDeClientes.buscarPorId(clienteId))?.nome ?? null,
+    registrador: registradorDasNotificacoes,
+  });
+  registrarRotasDoTrello(servidor, {
+    conta: contaDoTrello,
+    publicacao: publicacaoNoTrello,
+    abrirNoNavegador: abrirNoNavegadorPadrao,
+  });
   registrarRotasDeMcp(servidor, {
     kanban: kanbanDosProjetos,
     clientes: repositorioDeClientes,
@@ -312,8 +333,15 @@ async function iniciarServidor(): Promise<void> {
   });
   registrarRotasDeConfiguracao(servidor, repositorioDeConfiguracao);
   registrarRotasDeGit(servidor, repositorioDeClientes, repositorioDeConfiguracao);
-  registrarRotasDeLocal(servidor, repositorioLocal, repositorioDeConfiguracao);
+  registrarRotasDeLocal(
+    servidor,
+    repositorioLocal,
+    repositorioDeConfiguracao,
+    (dados) => centralDeNotificacoes.emitir(dados),
+    configuracao.ponteDoDesktopTokenFile,
+  );
   registrarRotasDeAtalhos(servidor, repositorioDeConfiguracao);
+  registrarRotasDeGuias(servidor, ponteDoDesktop);
   registrarRotasDeWebConnection(servidor, repositorioDeConfiguracao);
 
   /*
@@ -367,6 +395,7 @@ async function iniciarServidor(): Promise<void> {
     await servidor.close();
     agendaDeRecursos.close();
     arquivoDeTarefas.fechar();
+    publicacaoNoTrello.parar();
     kanbanDosProjetos.close();
   });
   process.once('SIGINT', encerrarOHub);
@@ -463,6 +492,8 @@ async function iniciarServidor(): Promise<void> {
   void servicoDeRelatos.reenviarPendentes();
   // Importa o que os agentes mudaram nos arquivos de tarefas enquanto o HUB SNK estava fechado.
   void arquivoDeTarefas.iniciar();
+  // Leva ao Trello o que mudou com o HUB SNK fechado, inclusive pelos agentes.
+  publicacaoNoTrello.iniciar();
 
   /*
    * A pasta precisa existir para ser vigiada, e numa instalação nova ela só

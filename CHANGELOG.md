@@ -9,6 +9,203 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.33.0] - 2026-12-05
+
+### Adicionado
+
+- **Publicar o kanban no Trello**: o cliente e o gestor acompanham as tarefas pelo Trello, só
+  para leitura. Conecte a conta em **Configurações > Kanban > Trello** e ligue **Publicar no
+  Trello** no cabeçalho de cada kanban. Cada cliente vira um workspace (`HUB - <cliente>`) e
+  cada kanban, um board privado (o sem projeto é o "Geral"); quem pode ver você convida no
+  próprio Trello. Vão título, descrição, critérios de aceite, checklist, prioridade e tipo;
+  estimativa e notas ficam só no HUB SNK. A publicação sai um minuto depois de cada mudança,
+  ao abrir o HUB SNK e no **Publicar agora**. O que alguém mudar no Trello volta ao que está no
+  HUB SNK; comentários e anexos ficam. Concluídas há mais de 30 dias saem do board
+  (arquivadas). No plano gratuito do Trello, cada workspace aceita até 10 boards abertos e 10
+  colaboradores: passando disso, o erro do Trello aparece no quadro.
+
+## [2.32.0] - 2026-12-05
+
+### Adicionado
+
+- **Criar base local em container**: na aba **Local**, a caixa (**Criar em container**) sobe
+  no Docker o WildFly, o banco (Oracle 11g XE ou SQL Server 2019) ou os dois, já com a base
+  modelo do Sankhya. Não precisa escrever nenhum comando: dá um nome, marca o que criar e a
+  porta livre é escolhida sozinha. A janela mostra o que o Docker está fazendo e pode ser
+  fechada, porque a criação continua e o sino avisa no fim. Pronto, o WPM abre numa guia e a
+  janela mostra os dados para configurar o banco nele. Precisa do Docker Desktop; no Mac
+  ainda não funciona.
+- **Login automático na base local**: a base da aba **Local** ganhou **User** e **Password**,
+  opcionais. Com eles, **Abrir SankhyaOm** (e a busca rápida) abre a guia com o nome da base e
+  entra sozinho, como nas bases de cliente.
+- **Banco local SQL Server**: o cadastro de banco local ganhou o campo **Banco de dados**, e
+  a situação passa a testar o login também no SQL Server.
+- **Excluir apagando o container**: ao excluir uma base ou um banco criados em container, a
+  confirmação oferece apagar também o container e os dados.
+
+## [2.31.0] - 2026-12-05
+
+### Adicionado
+
+- **Inspetor de campos do Sankhya**: clique com o botão direito num campo do formulário, numa
+  coluna da grade ou em qualquer ponto de uma tela do SankhyaOm (ou de uma tela de addon) e
+  escolha **Sankhya: tabela/campo**. O painel mostra `TABELA.COLUNA`, descrição, tipo,
+  referência de chave estrangeira, campo de ligação, instância, resourceID e a lista de opções
+  do campo, com botões para copiar cada informação e um `CASE` pronto para o SQL. Nas telas
+  Flex, que não têm campos para ler, o painel lista os campos que a tela pediu ao Sankhya, com
+  tabela, tipo e opções, e uma busca pelo nome que aparece na tela. O
+  **Raio-x dos campos** põe uma etiqueta com o nome físico sobre cada campo e coluna da tela,
+  e **Objetos do banco no Inspetor** acrescenta as triggers e os objetos que dependem da
+  tabela (Oracle e SQL Server). Liga em _☰ › Hub › Inspetor de campos do Sankhya_ e vem
+  desligado; o Raio-x e os Objetos do banco ficam logo abaixo e abrem sempre desmarcados. Só
+  lê, com a sessão e as permissões de quem está logado, e o que falta na tela é consultado no
+  dicionário de dados por quem tem acesso à tela DbExplorer.
+
+- **Atalhos de Wiki e Ajuda na barra de guias**, à direita do Recarregar: o livro abre a
+  wiki numa guia (ou volta à que já está aberta) e o **?** abre o **Reportar problema ou
+  sugerir**.
+
+### Alterado
+
+- **Sair saiu do menu ☰**: para encerrar o HUB SNK, use o **Sair** do ícone da bandeja. No Mac
+  o item continua no menu, para o Cmd+Q seguir funcionando.
+- **Relato de problema** leva o log inteiro gravado na máquina, inclusive os arquivos
+  anteriores ao último reinício do HUB ou do computador. Antes ia só o final dos arquivos
+  atuais, e o que veio antes de reiniciar se perdia.
+- **Alerta da agenda sem tarefa** só confere a agenda e manda o e-mail de cobrança em dia
+  útil, das 08:00 às 17:59, fora dos feriados nacionais (Carnaval e Corpus Christi, ponto
+  facultativo, não contam). Fora desse horário, o aviso e o e-mail ficam para a primeira
+  verificação dentro dele. A cobrança enviada pelo botão da notificação continua liberada a
+  qualquer hora.
+
+### Corrigido
+
+- **Tela Flex pedindo o Adobe Flash com o Ruffle ligado**: dependendo da ordem em que o Ruffle
+  era ligado e a base aberta, a tela Flex abria pedindo o Flash Player. Agora a tela que carrega
+  sem o Ruffle é recarregada sozinha uma vez e abre pelo Ruffle.
+
+## [2.30.0] - 2026-12-04
+
+### Adicionado
+
+- **Programa local abre a própria tela numa guia**: uma ferramenta da máquina iniciada por um
+  atalho (como a Esteira de Deploy) pode pedir para ser mostrada no HUB SNK. O aplicativo abre o
+  endereço dela numa guia própria, como um link `localhost` do Painel, e traz a janela para a
+  frente. A guia leva o nome que o programa informar; sem nome, fica `Local · <host>`.
+  Pedir de novo o mesmo endereço só volta para a guia já aberta. Só endereços da própria máquina
+  (`localhost`, `127.x`) são aceitos. Para quem escreve a ferramenta: `POST /api/guias/abrir`,
+  descrita em [docs/api.md](docs/api.md).
+
+## [2.29.1] - 2026-12-04
+
+### Corrigido
+
+- **Apresentar a tela no Meet**: ao clicar em **Apresentar** numa reunião aberta pelo HUB SNK,
+  o Meet mostrava **Você precisa conceder permissão para compartilhar a tela** e o seletor de
+  tela nem abria. Agora a janela **Escolha o que compartilhar** abre e a apresentação começa.
+
+### Alterado
+
+- **Dependências atualizadas**: o aplicativo do Windows passa a usar o Electron 45.5.0, e as
+  bibliotecas do servidor (envio de e-mail, agendador dos lembretes e arquivos estáticos)
+  foram para as versões mais recentes. Nada muda no uso.
+
+## [2.29.0] - 2026-12-03
+
+### O que fazer depois de atualizar
+
+- O SankhyaOm passou a entrar pela conta Google, pelo Sankhya Pass. Em **Configurações ›
+  Sankhya**, informe o seu **e-mail**, clique em **Entrar com Google** e, na linha
+  **Experience**, confira a senha e clique em **Conectar**. É uma vez só.
+
+### Adicionado
+
+- **Entrar com Google**: o botão abre uma janela só com o login. O HUB SNK digita o e-mail,
+  escolhe a sua conta Google do mesmo e-mail e a janela fecha sozinha quando o SankhyaOm
+  abre. Se o Google pedir a senha ou a verificação em duas etapas, é você quem preenche, na
+  mesma janela: o HUB SNK nunca digita a senha do Google.
+- **Sessão do SankhyaOm salva**: como num navegador, o login sobrevive a fechar o HUB SNK e a
+  reiniciar o computador. Quando a sessão vence, o HUB SNK entra de novo sozinho, enquanto a
+  sua conta Google estiver logada nele.
+- **Aviso no sino quando o Google pede o login**: a notificação **SankhyaOm pede o login do
+  Google** traz o botão **Entrar**, que abre a mesma janela.
+
+### Alterado
+
+- **Aba Sankhya das Configurações**: um cartão só, com o e-mail, a linha **SankhyaOm**
+  (Entrar com Google) e a linha **Experience** (senha e Conectar), cada uma com o selo
+  **Conectado** ou **Desconectado**, que muda assim que o login termina. Os cartões com
+  **Abrir guia** e **Capturar sessão** saíram.
+- **Remover** sai do SankhyaOm e do Experience: as duas guias voltam para a tela de login, e
+  os selos passam a Desconectado na hora.
+- A senha salva vale só para o Experience, e a proteção contra bloqueio da conta passou a
+  valer só para ele.
+- Os textos do HUB SNK e da wiki tratam o Experience no masculino: **no** Experience,
+  **do** Experience.
+
+### Corrigido
+
+- **Conectar o Experience já logado** falhava depois de 90 segundos sem achar a tela de
+  login. Agora reconhece a sessão que já existe na hora.
+
+## [2.28.0] - 2026-11-27
+
+### Adicionado
+
+- **Vídeo da DS toca no HUB SNK**: anexo MP4 ou WebM da Solicitação de Serviços aberta na
+  agenda abre na janela de prévia, como o PDF e a imagem, com play, volume, tela cheia e
+  velocidade. Ele começa a tocar enquanto chega; para guardar o vídeo, use **⋮ › Baixar** no
+  player. Outros formatos de vídeo (MOV, AVI, WMV) continuam indo para a pasta Downloads.
+
+## [2.27.5] - 2026-11-27
+
+### Corrigido
+
+- **Anexo grande da DS não baixava**: um anexo acima de 25 MB da Solicitação de Serviços
+  aberta na agenda, como um vídeo, falhava com **o Sankhya respondeu HTML em vez do arquivo —
+  a sessão caiu**, mesmo com o SankhyaOm logado. Agora o anexo baixa inteiro, de qualquer
+  tamanho, e uma falha de verdade aparece com o motivo real.
+- **Painel de downloads travava a janela na primeira vez**: o primeiro clique no botão de
+  downloads, no canto superior direito, não mostrava nada e deixava a janela sem responder
+  a cliques até apertar Esc. Agora o painel abre já no primeiro clique.
+
+## [2.27.4] - 2026-11-27
+
+### Corrigido
+
+- **Login do Google pedido de novo nos links**: um link geral ou de projeto do Google (Docs,
+  Planilhas, Drive) aberto numa guia do HUB SNK pedia o login da conta Google toda vez que o
+  aplicativo era reaberto. Agora a guia usa a mesma conta do Gmail do painel de comunicação:
+  o login fica salvo e, se você já entrou no Gmail pelo HUB, o documento abre direto.
+
+## [2.27.3] - 2026-11-25
+
+### Corrigido
+
+- **Falso "Agenda sem tarefa" depois de hibernar**: quando o computador voltava da
+  hibernação com a rede ainda desligada, o alerta da agenda podia avisar **Agenda sem tarefa
+  na Experience** para um cliente que já tinha tarefa aberta, inclusive para o próximo dia
+  útil. A consulta ao Sankhya falhava, e o HUB entendia que o cliente não tinha projeto. Agora
+  a falha é tentada de novo e, se continuar, o sino mostra **Não foi possível conferir as
+  tarefas da agenda**, sem cobrar.
+
+## [2.27.2] - 2026-11-19
+
+### Corrigido
+
+- **Bloqueio do Sankhya ID pelo login automático**: com a senha salva desatualizada, o HUB
+  podia enviá-la muitas vezes seguidas e bloquear a conta. As guias SankhyaOm e Experience e
+  as janelas da Agenda e da Experience tentavam entrar ao mesmo tempo, e reabrir ou
+  atualizar o aplicativo zerava a contagem. Agora a senha salva sai no máximo **2 vezes** sem
+  conseguir entrar, contando tudo junto, inclusive depois de reabrir ou atualizar o HUB. Só
+  salvar o Sankhya ID de novo libera novas tentativas.
+
+### Adicionado
+
+- **Aviso de login automático suspenso**: quando o HUB para de tentar, o sino mostra
+  **Login automático do Sankhya suspenso**, com o que fazer: desbloquear o Sankhya ID pelo
+  e-mail, se ele chegou, e salvar usuário e senha de novo em **Configurações › Sankhya**.
+
 ## [2.27.1] - 2026-11-10
 
 ### Corrigido
@@ -1205,6 +1402,17 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.33.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.32.0...v2.33.0
+[2.32.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.31.0...v2.32.0
+[2.31.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.30.0...v2.31.0
+[2.30.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.1...v2.30.0
+[2.29.1]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.0...v2.29.1
+[2.29.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.28.0...v2.29.0
+[2.28.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.5...v2.28.0
+[2.27.5]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.4...v2.27.5
+[2.27.4]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.3...v2.27.4
+[2.27.3]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.2...v2.27.3
+[2.27.2]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.1...v2.27.2
 [2.27.1]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.0...v2.27.1
 [2.27.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.26.0...v2.27.0
 [2.26.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.25.0...v2.26.0

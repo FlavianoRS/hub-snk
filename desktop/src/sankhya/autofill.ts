@@ -25,8 +25,10 @@ import { garantirToken } from '../backend/tokenStore';
  * A senha vem de uma rota própria, protegida pelo token do shell, e só na hora de
  * preencher: o `TabManager` guarda apenas se a base tem senha, nunca o valor.
  */
-async function revelarSenhaBase(clienteId: string, baseId: string): Promise<string | null> {
-  const caminho = `/api/clientes/${encodeURIComponent(clienteId)}/bases/${encodeURIComponent(baseId)}/senha`;
+async function revelarSenhaBase(info: InfoBaseCliente): Promise<string | null> {
+  const caminho = info.baseLocal
+    ? `/api/local/bases/${encodeURIComponent(info.baseId)}/senha`
+    : `/api/clientes/${encodeURIComponent(info.clienteId)}/bases/${encodeURIComponent(info.baseId)}/senha`;
   try {
     const resposta = await fetch(`${HUB_URL}${caminho}`, {
       method: 'POST',
@@ -176,35 +178,6 @@ export function scriptSubmeterLogin(): string {
   })()`;
 }
 
-/** A tela de login do Sankhya é montada por JS depois do `did-finish-load`. */
-const ESPERA_CAMPO_DE_SENHA_MS = 15_000;
-
-const SCRIPT_TEM_CAMPO_DE_SENHA = `(() => {
-  const visivel = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
-  const visitar = (raiz) => {
-    for (const el of raiz.querySelectorAll('input[type="password"]')) if (visivel(el)) return true;
-    for (const el of raiz.querySelectorAll('*')) if (el.shadowRoot && visitar(el.shadowRoot)) return true;
-    return false;
-  };
-  return visitar(document);
-})()`;
-
-/**
- * A página mostra um campo de senha visível dentro do prazo? É o sinal de tela de login
- * quando a URL não denuncia — o SankhyaOm pede a senha na própria `/mge/`.
- */
-export async function aguardarCampoDeSenha(wc: WebContents): Promise<boolean> {
-  const inicio = Date.now();
-  while (!wc.isDestroyed() && Date.now() - inicio < ESPERA_CAMPO_DE_SENHA_MS) {
-    const achou = (await wc
-      .executeJavaScript(SCRIPT_TEM_CAMPO_DE_SENHA, true)
-      .catch(() => false)) as boolean;
-    if (achou) return true;
-    await new Promise((resolve) => setTimeout(resolve, INTERVALO_MS));
-  }
-  return false;
-}
-
 /**
  * Observa por até esse tanto de tempo. O clique em "Prosseguir" é automático, mas a
  * página pode demorar a carregar ou, num layout sem botão reconhecível, esperar o
@@ -228,7 +201,7 @@ export async function tentarAutofill(
     return;
   }
 
-  const senha = await revelarSenhaBase(info.clienteId, info.baseId);
+  const senha = await revelarSenhaBase(info);
   if (!senha) {
     logEvento('autofill-sem-senha', { clienteId: info.clienteId, baseId: info.baseId });
     return;

@@ -15,6 +15,19 @@ import { varrerRepositoriosLocais } from '../git/varreduraDeRepositorios.ts';
 import { requisicaoVeioDoShell } from './seguranca/autenticacaoDoShell.ts';
 import { PonteDoDesktopIndisponivelError } from '../sankhya/ponteDoDesktop.ts';
 
+const MENSAGEM_DO_LOGIN_SUSPENSO =
+  'O HUB SNK parou de entrar sozinho no Experience depois de 2 tentativas sem sucesso com a ' +
+  'senha salva, para não bloquear o seu Sankhya ID. Se chegou e-mail de desbloqueio do ' +
+  'Sankhya ID, desbloqueie pelo e-mail. Depois confira a senha em Configurações › Sankhya ID ' +
+  'e clique em Conectar.';
+
+/** O painel reconhece o pedido por este prefixo e põe o botão Entrar na notificação. */
+export const PREFIXO_DO_PEDIDO_DO_GOOGLE = 'sankhya-pede-google:';
+
+const MENSAGEM_DO_GOOGLE_PEDIDO =
+  'O Google pediu o login para o HUB SNK entrar no SankhyaOm. Clique em Entrar e faça o ' +
+  'login com a sua conta Google na janela que abrir.';
+
 const TAMANHO_MAXIMO_DO_CAMINHO = 400;
 const QUANTIDADE_MAXIMA_DE_PASTAS_VARRIDAS = 20;
 
@@ -104,6 +117,62 @@ export function registrarRotasDeSistema(
     setImmediate(encerramento.encerrar);
     return resposta;
   });
+
+  /*
+   * O shell para o login automático depois de 2 senhas enviadas sem sucesso, para não
+   * bloquear o Sankhya ID. Sem este aviso, o usuário só via os e-mails de bloqueio,
+   * reabria o HUB e salvava a senha de novo, e cada uma dessas ações liberava novas
+   * tentativas. `desde` identifica a suspensão: as janelas que falham juntas não repetem
+   * a notificação.
+   */
+  servidor.post<{ Body: { desde?: unknown } | undefined }>(
+    '/api/sistema/login-automatico-suspenso',
+    async (requisicao, resposta) => {
+      if (!requisicaoVeioDoShell(requisicao, resposta, encerramento.arquivoTokenDoDesktop)) {
+        return resposta;
+      }
+      const desde = requisicao.body?.desde;
+      if (typeof desde !== 'string' || !desde.trim()) {
+        return resposta.status(400).send({ mensagem: 'Informe desde, o início da suspensão.' });
+      }
+
+      await encerramento.emitirNotificacao?.({
+        origem: 'sistema',
+        chave: `login-automatico-suspenso:${desde}`,
+        titulo: 'Login automático do Sankhya suspenso',
+        mensagem: MENSAGEM_DO_LOGIN_SUSPENSO,
+        enviarEmail: false,
+      });
+      return resposta.status(204).send();
+    },
+  );
+
+  /*
+   * O SankhyaOm entra pelo Google, e o shell nunca digita senha do Google. Quando o login
+   * automático para nele, o sino pede o login, com o botão que abre a janela para isso.
+   * `desde` identifica o pedido: as guias e a Agenda que param juntas não o repetem.
+   */
+  servidor.post<{ Body: { desde?: unknown } | undefined }>(
+    '/api/sistema/sankhya-pede-google',
+    async (requisicao, resposta) => {
+      if (!requisicaoVeioDoShell(requisicao, resposta, encerramento.arquivoTokenDoDesktop)) {
+        return resposta;
+      }
+      const desde = requisicao.body?.desde;
+      if (typeof desde !== 'string' || !desde.trim()) {
+        return resposta.status(400).send({ mensagem: 'Informe desde, o início do pedido.' });
+      }
+
+      await encerramento.emitirNotificacao?.({
+        origem: 'sistema',
+        chave: `${PREFIXO_DO_PEDIDO_DO_GOOGLE}${desde}`,
+        titulo: 'SankhyaOm pede o login do Google',
+        mensagem: MENSAGEM_DO_GOOGLE_PEDIDO,
+        enviarEmail: false,
+      });
+      return resposta.status(204).send();
+    },
+  );
 
   /*
    * Separada da rota acima de propósito: a versão instalada é leitura local e

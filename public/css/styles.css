@@ -1743,6 +1743,22 @@ button.selo-situacao:focus-visible {
   flex-wrap: wrap;
 }
 
+#cartao-sankhya-id > .cartao-credencial-acoes {
+  justify-content: flex-end;
+}
+
+/* Uma linha por sistema: nome, como entra, situação e o botão que conecta. */
+.linha-de-conexao {
+  display: grid;
+  grid-template-columns: 90px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.linha-de-conexao .texto-auxiliar {
+  margin: 0;
+}
+
 /* ------------------------------ abas do detalhe ---------------------------- */
 
 .detalhe-abas {
@@ -2122,6 +2138,7 @@ button.selo-situacao:focus-visible {
 
 .campo input,
 .campo select,
+.linha-de-conexao input,
 .linha-atalho-config input,
 .edicao-kanban-cadastro input,
 .busca-atalhos {
@@ -2161,6 +2178,7 @@ button.selo-situacao:focus-visible {
 
 .campo input:focus-visible,
 .campo select:focus-visible,
+.linha-de-conexao input:focus-visible,
 .linha-atalho-config input:focus-visible,
 .edicao-kanban-cadastro input:focus-visible,
 .busca-atalhos:focus-visible {
@@ -4390,6 +4408,11 @@ button.selo-situacao:focus-visible {
   gap: 6px;
 }
 
+/* O `display: flex` acima venceria o atributo: a conta do Trello esconde o bloco do token. */
+.edicao-kanban-cadastro[hidden] {
+  display: none;
+}
+
 .edicao-kanban-cadastro input {
   flex: 1;
   min-width: 0;
@@ -4478,6 +4501,31 @@ button.selo-situacao:focus-visible {
 
 .situacao-kanban:empty {
   display: none;
+}
+
+/* Publicação no Trello: um grupo à direita, separado do progresso do quadro. */
+.situacao-trello-kanban {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.situacao-trello-kanban:empty {
+  display: none;
+}
+
+.situacao-trello-kanban a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.situacao-trello-kanban a:hover {
+  text-decoration: underline;
 }
 
 .resumo-kanban summary {
@@ -5117,4 +5165,47 @@ button.selo-situacao:focus-visible {
 
 .secao-ds .bloco-ds {
   margin-top: 6px;
+}
+
+/* Saída do Docker na criação em container: mesma tipografia da janela de log. */
+.saida-container-local {
+  max-height: 320px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: Consolas, 'Cascadia Code', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.dados-do-wpm {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 12px 0;
+}
+
+.dados-do-wpm dt {
+  color: var(--text-dim);
+}
+
+.dados-do-wpm dd {
+  margin: 0;
+  font-family: Consolas, 'Cascadia Code', 'Courier New', monospace;
+  user-select: all;
+}
+
+.secao-cabecalho-acoes {
+  display: flex;
+  gap: 6px;
+}
+
+/* `.modal-corpo` e `.campo-duplo` definem `display`, que venceria o `hidden` das etapas. */
+#modal-container-local [hidden] {
+  display: none;
 }

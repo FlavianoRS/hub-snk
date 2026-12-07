@@ -11,11 +11,15 @@
  * Como é uma janela dedicada e escondida, recarregá-la para relogar não atrapalha nada do
  * usuário — ao contrário do fluxo antigo, que pegava carona na aba visível e a derrubava.
  */
-import { type BrowserWindow, type WebContents } from 'electron';
+import { session, type BrowserWindow, type WebContents } from 'electron';
 import * as cofre from './cofreCredenciais';
-import { ERP_URL, URL_WORKSPACE_ERP } from '../config';
+import { ERP_URL, PARTICAO, URL_REALM_SANKHYA_PASS, URL_WORKSPACE_ERP } from '../config';
 import { logEvento } from '../log';
-import { criarJanelaOculta, preencherESubmeterLogin } from './loginOcultoSankhya';
+import {
+  criarJanelaOculta,
+  entrarPeloSankhyaPass,
+  MENSAGEM_DO_SANKHYA_PASS,
+} from './loginOcultoSankhya';
 
 /** Resultado bruto de uma consulta na Agenda: o JSON do Sankhya em texto, ou um erro. */
 export interface ResultadoFetch {
@@ -23,6 +27,9 @@ export interface ResultadoFetch {
   conteudo?: string;
   erro?: string;
 }
+
+/** Arquivo do `/mge`: a resposta com o corpo ainda por ler, ou o motivo da falha. */
+export type ArquivoDoMge = { ok: true; resposta: Response } | { ok: false; erro: string };
 
 /**
  * Contrato do que consulta a Agenda de Recursos, para o `bridgeServer` não depender da
@@ -36,14 +43,13 @@ export interface ConsultorDeAgenda {
     requestBody: unknown,
     consulta?: Record<string, string>,
   ): Promise<ResultadoFetch>;
-  baixarNoMge(caminho: string): Promise<ResultadoFetch>;
+  baixarNoMge(caminho: string): Promise<ArquivoDoMge>;
 }
 
-/** Acima disso o arquivo não atravessa a ponte: o base64 inteiro vai num JSON só. */
-const LIMITE_DO_ARQUIVO_BYTES = 25 * 1024 * 1024;
+const MENSAGEM_DE_HTML_NO_ARQUIVO = 'o Sankhya respondeu HTML em vez do arquivo — a sessão caiu';
 
 /** Partição isolada da Agenda — nunca a da aba ERP visível, senão relogar uma afetaria a outra. */
-const PARTICAO_AGENDA = 'persist:sankhya-hub-agenda';
+export const PARTICAO_AGENDA = 'persist:sankhya-hub-agenda';
 const RES = 'br.com.sankhya.os.mov.agenda.recursos';
 const MARCADOR_TELA = 'AgendaRecursos.xhtml5';
 /**
@@ -55,7 +61,6 @@ const HASH_TELA_AGENDA = `#app/${Buffer.from(RES, 'utf8').toString('base64')}`;
 
 const INTERVALO_MS = 1_000;
 /** Tempo para o POST de login redirecionar antes de considerar autenticado. */
-const AUTENTICAR_TIMEOUT_MS = 60_000;
 /** Tempo para o workspace montar a tela da Agenda no iframe e expor o `ServiceProxy`. */
 const TELA_PRONTA_TIMEOUT_MS = 90_000;
 
@@ -97,9 +102,15 @@ function scriptChamarServico(serviceName: string, requestBody: unknown): string 
   return `new Promise((resolve) => {
     ${trechoLocalizarServiceProxy()}
     const devolver = (dados) => resolve({ ok: true, conteudo: JSON.stringify(dados) });
+    // Rejeição com \`status\` é resposta do Sankhya; sem ele (rede caída ao voltar da
+    // hibernação) virava "{}" com ok e passava por resposta vazia.
+    const recusar = (motivo) =>
+      motivo && typeof motivo === 'object' && 'status' in motivo
+        ? devolver(motivo)
+        : resolve({ ok: false, erro: 'a chamada ao Sankhya falhou: ' + String(motivo) });
     serviceProxy
       .callService(${JSON.stringify(serviceName)}, ${corpo}, { ignorePopUpErrorMsgs: true })
-      .then(devolver, devolver);
+      .then(devolver, recusar);
   })`;
 }
 
@@ -141,32 +152,27 @@ function scriptFetchNoMge(
 }
 
 /**
- * Baixa um arquivo do `/mge` com os cookies da página e devolve o conteúdo em base64.
- * HTML no lugar do arquivo é a tela de login: sessão caída.
+ * Baixa um arquivo do `/mge` pelo processo principal, com os cookies da partição da janela.
+ * O corpo fica na resposta, para seguir em fluxo: antes ele vinha inteiro em base64 de
+ * dentro da página, e um teto de 25 MB barrava vídeo. HTML no lugar do arquivo é a tela de
+ * login (sessão caída).
  */
-function scriptBaixarNoMge(caminho: string): string {
-  return `(async () => {
-    try {
-      const r = await fetch(${JSON.stringify(caminho)}, { credentials: 'same-origin' });
-      if (!r.ok) return { ok: false, erro: 'o Sankhya respondeu HTTP ' + r.status + ' ao baixar o arquivo' };
-      if (/text\\/html/i.test(r.headers.get('content-type') || '')) {
-        return { ok: false, erro: 'o Sankhya respondeu HTML em vez do arquivo — a sessão caiu' };
-      }
-      const blob = await r.blob();
-      if (blob.size > ${LIMITE_DO_ARQUIVO_BYTES}) {
-        return { ok: false, erro: 'arquivo maior que ${LIMITE_DO_ARQUIVO_BYTES / 1024 / 1024} MB — baixe pelo Sankhya' };
-      }
-      const dataUrl = await new Promise((ok, falha) => {
-        const leitor = new FileReader();
-        leitor.onload = () => ok(String(leitor.result));
-        leitor.onerror = () => falha(leitor.error);
-        leitor.readAsDataURL(blob);
-      });
-      return { ok: true, conteudo: dataUrl.slice(dataUrl.indexOf(',') + 1) };
-    } catch (e) {
-      return { ok: false, erro: 'o download no Sankhya falhou: ' + String(e) };
-    }
-  })()`;
+async function baixarPelaSessao(caminho: string): Promise<ArquivoDoMge> {
+  let resposta: Response;
+  try {
+    resposta = await session.fromPartition(PARTICAO_AGENDA).fetch(new URL(caminho, ERP_URL).href);
+  } catch (erro) {
+    return { ok: false, erro: `o download no Sankhya falhou: ${String(erro)}` };
+  }
+  if (!resposta.ok) {
+    await resposta.body?.cancel();
+    return { ok: false, erro: `o Sankhya respondeu HTTP ${resposta.status} ao baixar o arquivo` };
+  }
+  if (/text\/html/i.test(resposta.headers.get('content-type') ?? '')) {
+    await resposta.body?.cancel();
+    return { ok: false, erro: MENSAGEM_DE_HTML_NO_ARQUIVO };
+  }
+  return { ok: true, resposta };
 }
 
 /** `true` quando o iframe da tela já está montado e o `ServiceProxy` dele acessível. */
@@ -235,18 +241,26 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
   }
 
   /**
-   * Arquivo do `/mge` (`caminho` relativo à origem do ERP), em base64.
-   * ponytail: qualquer falha reloga, até um 404; separar quando isso pesar.
+   * Arquivo do `/mge` (`caminho` relativo à origem do ERP). Só a sessão caída reloga e
+   * tenta de novo: relogar por qualquer falha escondia o motivo real (o arquivo grande
+   * demais virava "a sessão caiu", porque a chave do anexo morre com a sessão antiga).
    */
-  baixarNoMge(caminho: string): Promise<ResultadoFetch> {
-    return this.#enfileirar(() =>
-      this.#comRelogin(async () => {
-        const wc = this.#janela?.webContents;
-        if (!wc || wc.isDestroyed())
-          return { ok: false, erro: 'a janela da Agenda não está aberta' };
-        return (await wc.executeJavaScript(scriptBaixarNoMge(caminho), true)) as ResultadoFetch;
-      }),
-    );
+  baixarNoMge(caminho: string): Promise<ArquivoDoMge> {
+    return this.#enfileirar(async () => {
+      const prontidao = await this.#garantirPronta();
+      if (!prontidao.ok) return { ok: false, erro: prontidao.erro ?? 'a janela da Agenda falhou' };
+
+      const primeira = await baixarPelaSessao(caminho);
+      if (primeira.ok || primeira.erro !== MENSAGEM_DE_HTML_NO_ARQUIVO) return primeira;
+
+      logEvento('agenda-oculta-relogin', { motivo: primeira.erro });
+      this.destruir();
+      const novaProntidao = await this.#garantirPronta();
+      if (!novaProntidao.ok) {
+        return { ok: false, erro: novaProntidao.erro ?? 'a janela da Agenda falhou' };
+      }
+      return baixarPelaSessao(caminho);
+    });
   }
 
   /** Fecha a janela — usado no encerramento do app. */
@@ -255,7 +269,7 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
     this.#janela = null;
   }
 
-  #enfileirar(tarefa: () => Promise<ResultadoFetch>): Promise<ResultadoFetch> {
+  #enfileirar<T>(tarefa: () => Promise<T>): Promise<T> {
     const execucao = this.#fila.then(tarefa);
     this.#fila = execucao.catch(() => undefined);
     return execucao;
@@ -327,17 +341,15 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
     }
 
     const segredo = cofre.revelar('sankhya-erp');
-    if (!segredo.usuario || !segredo.senha) {
+    if (!segredo.usuario) {
       return {
         ok: false,
-        erro: 'sem Sankhya ID (usuário e senha) salvo — configure o login do Sankhya',
+        erro: 'sem Sankhya ID (e-mail) salvo — configure o login do Sankhya',
       };
-    }
-    if (cofre.loginAutomaticoSuspenso()) {
-      return { ok: false, erro: cofre.MENSAGEM_DE_LOGIN_SUSPENSO };
     }
 
     this.#criarJanela();
+    await this.#copiarSessaoDoSankhyaPass();
     const wc = this.#janela!.webContents;
 
     try {
@@ -346,11 +358,12 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
       return { ok: false, erro: `não consegui abrir o SankhyaOm: ${String(erro)}` };
     }
 
-    const logou = await this.#logar(wc, segredo.usuario, segredo.senha);
-    if (!logou) {
+    const entrada = await entrarPeloSankhyaPass(wc, segredo.usuario);
+    if (entrada !== 'workspace') {
+      logEvento('agenda-oculta-sem-workspace', { entrada });
       return {
         ok: false,
-        erro: 'login automático da Agenda falhou — confira usuário e senha salvos',
+        erro: `login automático da Agenda: ${MENSAGEM_DO_SANKHYA_PASS[entrada]}`,
       };
     }
 
@@ -363,43 +376,36 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
     logEvento('agenda-oculta-janela-criada');
   }
 
-  /** Preenche/submete o login web e espera chegar ao workspace. */
-  async #logar(wc: WebContents, usuario: string, senha: string): Promise<boolean> {
-    const submeteu = await preencherESubmeterLogin(wc, usuario, senha);
-    if (!submeteu) {
-      logEvento('agenda-oculta-sem-tela-de-login');
-      return false;
-    }
-    const autenticou = await this.#esperarAutenticado(wc);
-    cofre.registrarLoginAutomatico('sankhya-erp', autenticou);
-    return autenticou;
-  }
-
   /**
-   * Espera o workspace. A senha é pedida na própria `/mge/`, então "a URL não fala em
-   * login" não prova nada: com a senha errada a página fica ali, e só o login aceito leva
-   * ao `system.jsp`.
+   * Leva a sessão do Sankhya Pass da guia SankhyaOm para a partição da Agenda: com ela o
+   * Keycloak devolve a janela direto ao SankhyaOm, sem passar pelo Google, que só o
+   * usuário preenche. Só os cookies do Keycloak: o `JSESSIONID` de cada partição continua
+   * dela, e relogar uma não derruba a outra.
    */
-  #esperarAutenticado(wc: WebContents): Promise<boolean> {
-    return new Promise((resolve) => {
-      const inicio = Date.now();
-      const intervalo = setInterval(() => {
-        if (wc.isDestroyed()) {
-          clearInterval(intervalo);
-          resolve(false);
-          return;
-        }
-        if (wc.getURL().startsWith(URL_WORKSPACE_ERP)) {
-          clearInterval(intervalo);
-          resolve(true);
-          return;
-        }
-        if (Date.now() - inicio > AUTENTICAR_TIMEOUT_MS) {
-          clearInterval(intervalo);
-          resolve(false);
-        }
-      }, INTERVALO_MS);
-    });
+  async #copiarSessaoDoSankhyaPass(): Promise<void> {
+    const cookies = await session
+      .fromPartition(PARTICAO)
+      .cookies.get({ url: URL_REALM_SANKHYA_PASS });
+    const destino = session.fromPartition(PARTICAO_AGENDA).cookies;
+    for (const cookie of cookies) {
+      const dominio = cookie.domain?.replace(/^\./, '');
+      try {
+        await destino.set({
+          url: `https://${dominio}${cookie.path ?? '/'}`,
+          name: cookie.name,
+          value: cookie.value,
+          path: cookie.path,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          expirationDate: cookie.expirationDate,
+          sameSite: cookie.sameSite,
+          ...(cookie.hostOnly ? {} : { domain: cookie.domain }),
+        });
+      } catch (erro) {
+        // Sem o cookie, o Keycloak pede o e-mail e cai no Google: o erro sai por lá, com motivo.
+        logEvento('agenda-oculta-cookie-nao-copiado', { nome: cookie.name, erro: String(erro) });
+      }
+    }
   }
 
   /**

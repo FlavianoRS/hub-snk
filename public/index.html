@@ -831,7 +831,7 @@
       </form>
     </dialog>
 
-    <!-- Lançar OS: grava direto na Experience, sobre a tarefa aberta do dia. -->
+    <!-- Lançar OS: grava direto no Experience, sobre a tarefa aberta do dia. -->
     <dialog class="modal" id="modal-lancar-os">
       <form method="dialog" id="formulario-lancar-os" novalidate>
         <div class="modal-cabecalho">
@@ -888,7 +888,7 @@
         <div class="modal-rodape">
           <button class="btn ghost" type="button" id="btn-cancelar-lancar-os">Cancelar</button>
           <button class="btn primario" type="submit" id="btn-salvar-lancar-os">
-            Lançar na Experience
+            Lançar no Experience
           </button>
         </div>
       </form>
@@ -1109,7 +1109,7 @@
     <dialog class="modal" id="modal-cobranca-agenda">
       <form method="dialog" id="formulario-cobranca-agenda" novalidate>
         <div class="modal-cabecalho">
-          <h2>Cobrar tarefa na Experience</h2>
+          <h2>Cobrar tarefa no Experience</h2>
           <p>Envia por e-mail o alerta da agenda, pedindo a abertura da tarefa.</p>
         </div>
 
@@ -1842,8 +1842,9 @@
             hidden
           >
             <p class="texto-auxiliar">
-              Um usuário e uma senha só, usados pelo HUB SNK para entrar sozinho no SankhyaOm e na
-              Experience, ao abrir o aplicativo e sempre que a sessão expirar.
+              Informe o seu e-mail e conecte os dois sistemas. O SankhyaOm entra pela sua conta
+              Google; o Experience, com a senha. Depois disso o HUB SNK entra sozinho ao abrir e
+              sempre que a sessão expirar.
             </p>
 
             <section class="cartao-credencial">
@@ -1852,7 +1853,7 @@
                   Meu código de usuário SankhyaOm
                   <span class="dica" tabindex="0"
                     >?<span class="dica-texto" role="tooltip"
-                      >Seu <code>CODUSU</code> no SankhyaOm (ERP) — diferente do usuário da
+                      >Seu <code>CODUSU</code> no SankhyaOm (ERP) — diferente do usuário do
                       Experience, que é capturado sozinho junto com a sessão. Recorta a Agenda de
                       Recursos só para você.</span
                     ></span
@@ -1880,22 +1881,36 @@
             </p>
 
             <section class="cartao-credencial" id="cartao-sankhya-id">
-              <div class="cartao-credencial-cabecalho">
-                <h3>Usuário e senha</h3>
-                <span class="selo-situacao" data-papel="status"></span>
+              <div class="linha-de-conexao">
+                <strong><label for="campo-sankhya-id-email">E-mail</label></strong>
+                <input
+                  id="campo-sankhya-id-email"
+                  type="email"
+                  maxlength="200"
+                  autocomplete="off"
+                  placeholder="nome@empresa.com.br"
+                  data-papel="usuario"
+                />
               </div>
 
-              <div class="campo campo-em-linha">
-                <label>Usuário</label>
-                <input type="text" maxlength="200" autocomplete="off" data-papel="usuario" />
+              <div class="linha-de-conexao">
+                <strong>SankhyaOm</strong>
+                <span class="texto-auxiliar">Entra pela conta Google do e-mail acima.</span>
+                <span class="selo-situacao" data-papel="status-sankhya-erp"></span>
+                <button class="btn" type="button" data-papel="entrar-com-google">
+                  Entrar com Google
+                </button>
               </div>
-              <div class="campo campo-em-linha">
-                <label>Senha</label>
+
+              <div class="linha-de-conexao">
+                <strong>Experience</strong>
                 <div class="campo-com-acao">
                   <input
                     type="password"
                     maxlength="200"
                     autocomplete="new-password"
+                    placeholder="Senha do Experience"
+                    aria-label="Senha do Experience"
                     data-papel="senha"
                   />
                   <button
@@ -1905,48 +1920,15 @@
                     aria-pressed="false"
                   ></button>
                 </div>
+                <span class="selo-situacao" data-papel="status-sankhya-experience"></span>
+                <button class="btn" type="button" data-papel="conectar-experience">Conectar</button>
               </div>
 
               <div class="cartao-credencial-acoes">
-                <button class="btn ghost" type="button" data-papel="salvar">
-                  Salvar Sankhya ID
-                </button>
                 <button class="btn ghost" type="button" data-papel="remover">Remover</button>
               </div>
 
               <p class="aviso-shell" data-papel="aviso" hidden></p>
-              <p class="erro-formulario" data-papel="erro" hidden></p>
-            </section>
-
-            <section class="cartao-credencial" data-sistema="sankhya-erp">
-              <!-- Selo e botões na linha do título: a aba não pode rolar em 1920x1080. -->
-              <div class="cartao-credencial-cabecalho">
-                <h3>SankhyaOm</h3>
-                <div class="cartao-credencial-acoes">
-                  <span class="selo-situacao" data-papel="status"></span>
-                  <button class="btn ghost" type="button" data-papel="abrir-aba">Abrir guia</button>
-                  <button class="btn ghost" type="button" data-papel="capturar-sessao">
-                    Capturar sessão
-                  </button>
-                </div>
-              </div>
-
-              <p class="erro-formulario" data-papel="erro" hidden></p>
-            </section>
-
-            <section class="cartao-credencial" data-sistema="sankhya-experience">
-              <!-- Selo e botões na linha do título: a aba não pode rolar em 1920x1080. -->
-              <div class="cartao-credencial-cabecalho">
-                <h3>Experience</h3>
-                <div class="cartao-credencial-acoes">
-                  <span class="selo-situacao" data-papel="status"></span>
-                  <button class="btn ghost" type="button" data-papel="abrir-aba">Abrir guia</button>
-                  <button class="btn ghost" type="button" data-papel="capturar-sessao">
-                    Capturar sessão
-                  </button>
-                </div>
-              </div>
-
               <p class="erro-formulario" data-papel="erro" hidden></p>
             </section>
 
@@ -2108,12 +2090,12 @@
             </label>
             <fieldset class="grupo-de-acessos" id="grupo-alerta-agenda">
               <legend>
-                Agenda sem tarefa na Experience
+                Agenda sem tarefa no Experience
                 <span class="dica" tabindex="0"
                   >?<span class="dica-texto" role="tooltip"
                     >Na periodicidade escolhida, confere os eventos de hoje da sua Agenda de
                     Recursos — e, se marcado, os do próximo dia útil, que pula sábado e domingo, mas
-                    não feriados. Evento de cliente cujo dia não tem tarefa nem OS na Experience
+                    não feriados. Evento de cliente cujo dia não tem tarefa nem OS no Experience
                     gera uma notificação. Precisa do código de usuário do SankhyaOm e do login
                     feito, os dois no Sankhya ID. O e-mail usa o SMTP da aba SMTP.</span
                   ></span
@@ -2290,6 +2272,32 @@
                 </button>
               </div>
             </fieldset>
+            <!-- Conta do Trello; a lógica fica no contaDoTrello.js. -->
+            <fieldset class="grupo-de-acessos">
+              <legend>Trello</legend>
+              <p class="texto-auxiliar" id="situacao-trello">Carregando…</p>
+              <div class="edicao-kanban-cadastro" id="bloco-trello-token" hidden>
+                <button class="btn tiny" type="button" id="btn-trello-autorizar">
+                  Gerar token no Trello
+                </button>
+                <input
+                  id="campo-trello-token"
+                  type="password"
+                  autocomplete="off"
+                  maxlength="200"
+                  placeholder="Cole o token aqui"
+                  aria-label="Token do Trello"
+                />
+                <button class="btn tiny primario" type="button" id="btn-trello-conectar">
+                  Conectar
+                </button>
+              </div>
+              <div class="edicao-kanban-cadastro">
+                <button class="btn tiny danger" type="button" id="btn-trello-desconectar" hidden>
+                  Desconectar
+                </button>
+              </div>
+            </fieldset>
           </div>
 
           <div
@@ -2457,7 +2465,7 @@
               <input type="checkbox" id="campo-terceiro" /> Terceiro
               <span class="dica" tabindex="0"
                 >?<span class="dica-texto" role="tooltip"
-                  >Para quem não tem acesso ao SankhyaOm nem à Experience. Oculta o que depende
+                  >Para quem não tem acesso ao SankhyaOm nem ao Experience. Oculta o que depende
                   deles: a aba Sankhya, Agenda e OS, os nomes completos do cliente, o alerta da
                   agenda e as guias SankhyaOm e Experience do aplicativo.</span
                 ></span
@@ -2710,7 +2718,7 @@
             />
           </div>
 
-          <div class="campo">
+          <div class="campo" id="grupo-caminho-wildfly">
             <label for="campo-caminho-wildfly">Caminho do WildFly</label>
             <div class="campo-com-acao">
               <input
@@ -2741,6 +2749,36 @@
             />
           </div>
 
+          <div class="campo">
+            <label for="campo-usuario-base-local">User</label>
+            <input
+              id="campo-usuario-base-local"
+              type="text"
+              maxlength="120"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Opcional: login automático no SankhyaOm"
+            />
+          </div>
+
+          <div class="campo">
+            <label for="campo-senha-base-local">Password</label>
+            <div class="campo-com-acao">
+              <input
+                id="campo-senha-base-local"
+                type="password"
+                maxlength="200"
+                autocomplete="new-password"
+              />
+              <button
+                class="btn tiny botao-icone"
+                type="button"
+                id="btn-ver-senha-base-local"
+                aria-pressed="false"
+              ></button>
+            </div>
+          </div>
+
           <p class="erro-formulario" id="erro-base-local" hidden></p>
         </div>
 
@@ -2759,6 +2797,14 @@
         </div>
 
         <div class="modal-corpo">
+          <div class="campo">
+            <label for="campo-sgbd-local">Banco de dados</label>
+            <select id="campo-sgbd-local">
+              <option value="oracle">Oracle</option>
+              <option value="sqlserver">SQL Server</option>
+            </select>
+          </div>
+
           <div class="campo">
             <label for="campo-container-local">Container</label>
             <input
@@ -2790,7 +2836,7 @@
           </div>
 
           <div class="campo">
-            <label for="campo-servico-local">Service Name</label>
+            <label for="campo-servico-local" id="rotulo-servico-local">Service Name</label>
             <input
               id="campo-servico-local"
               type="text"
@@ -2836,6 +2882,99 @@
         <div class="modal-rodape">
           <button class="btn ghost" type="button" id="btn-cancelar-banco-local">Cancelar</button>
           <button class="btn primario" type="submit" id="btn-salvar-banco-local">Salvar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!--
+      Criação de base e banco em container. Duas etapas no mesmo modal: o
+      formulário e o acompanhamento (saída do Docker e, no fim, os dados para o WPM).
+    -->
+    <dialog class="modal largo" id="modal-container-local">
+      <form method="dialog" id="formulario-container-local" novalidate>
+        <div class="modal-cabecalho">
+          <h2>Criar em container</h2>
+          <p>Sobe WildFly e/ou banco no Docker, com a base modelo do Sankhya.</p>
+        </div>
+
+        <div class="modal-corpo" id="etapa-formulario-container">
+          <div class="campo">
+            <label for="campo-nome-container">Nome</label>
+            <input
+              id="campo-nome-container"
+              type="text"
+              maxlength="40"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Ex.: dev436"
+            />
+            <p class="texto-auxiliar">
+              Prefixo dos containers e volumes (minúsculas, números, ponto, hífen).
+            </p>
+          </div>
+
+          <label class="campo-checkbox">
+            <input type="checkbox" id="campo-criar-wildfly" checked /> WildFly
+          </label>
+          <div class="campo-duplo" id="grupo-wildfly-container">
+            <div class="campo campo-estreito">
+              <label for="campo-porta-wildfly-container">Port</label>
+              <input
+                id="campo-porta-wildfly-container"
+                type="number"
+                min="1"
+                max="65535"
+                placeholder="automática"
+              />
+            </div>
+            <div class="campo" id="grupo-banco-existente">
+              <label for="campo-banco-existente">Banco para o WPM</label>
+              <!-- As opções são montadas pelo app.js. -->
+              <select id="campo-banco-existente"></select>
+            </div>
+          </div>
+
+          <label class="campo-checkbox">
+            <input type="checkbox" id="campo-criar-banco" checked /> Banco de dados
+          </label>
+          <div class="campo-duplo" id="grupo-banco-container">
+            <div class="campo">
+              <label for="campo-sgbd-container">SGBD</label>
+              <select id="campo-sgbd-container">
+                <option value="oracle">Oracle 11g XE</option>
+                <option value="sqlserver">SQL Server 2019</option>
+              </select>
+            </div>
+            <div class="campo campo-estreito">
+              <label for="campo-porta-banco-container">Port</label>
+              <input
+                id="campo-porta-banco-container"
+                type="number"
+                min="1"
+                max="65535"
+                placeholder="automática"
+              />
+            </div>
+          </div>
+
+          <p class="texto-auxiliar">
+            Baixa até 2,5 GB na primeira vez. A criação continua se você fechar esta janela.
+          </p>
+          <p class="erro-formulario" id="erro-container-local" hidden></p>
+        </div>
+
+        <div class="modal-corpo" id="etapa-progresso-container" hidden>
+          <p class="texto-auxiliar" id="situacao-container-local">Criando...</p>
+          <pre class="saida-container-local" id="saida-container-local"></pre>
+          <!-- Montado pelo app.js quando a criação termina. -->
+          <div id="resultado-container-local" hidden></div>
+        </div>
+
+        <div class="modal-rodape">
+          <button class="btn ghost" type="button" id="btn-cancelar-container-local">
+            Cancelar
+          </button>
+          <button class="btn primario" type="submit" id="btn-criar-container-local">Criar</button>
         </div>
       </form>
     </dialog>
@@ -3082,6 +3221,12 @@
         <h2 id="titulo-exclusao">Excluir</h2>
         <p id="texto-exclusao">Esta ação não pode ser desfeita.</p>
       </div>
+      <div class="modal-corpo" id="grupo-remover-container" hidden>
+        <label class="campo-checkbox">
+          <input type="checkbox" id="campo-remover-container" /> Apagar também o container e os
+          dados
+        </label>
+      </div>
       <div class="modal-rodape">
         <button class="btn ghost" type="button" id="btn-cancelar-exclusao">Cancelar</button>
         <button class="btn danger" type="button" id="btn-confirmar-exclusao">Excluir</button>
@@ -3102,6 +3247,15 @@
           </button>
           <button class="btn tiny" type="button" id="btn-kanban-analisar" hidden>
             Gerar tarefas com a IA
+          </button>
+          <button
+            class="btn tiny"
+            type="button"
+            id="btn-kanban-trello"
+            title="Publica este kanban num board do Trello, para o cliente acompanhar"
+            hidden
+          >
+            Publicar no Trello
           </button>
           <button
             class="btn tiny botao-icone"
@@ -4075,19 +4229,19 @@
           hidden
         >
           <p class="texto-boas-vindas" id="pergunta-acesso-boas-vindas">
-            Você tem login no SankhyaOm e na Experience?
+            Você tem login no SankhyaOm e no Experience?
           </p>
           <label class="opcao-boas-vindas">
             <input type="radio" name="acesso-ao-sankhya" value="sim" checked />
             <strong>Sim</strong>
-            <span>Agenda, OS e as guias do SankhyaOm e da Experience ficam disponíveis.</span>
+            <span>Agenda, OS e as guias do SankhyaOm e do Experience ficam disponíveis.</span>
           </label>
           <label class="opcao-boas-vindas">
             <input type="radio" name="acesso-ao-sankhya" value="nao" />
             <strong>Não, sou terceiro</strong>
             <span
               >Esconde o que depende desse login: a aba Sankhya, Agenda, OS e as guias do SankhyaOm
-              e da Experience.</span
+              e do Experience.</span
             >
           </label>
         </div>
