@@ -429,7 +429,8 @@ export function criarBridgeServer(
       }
 
       // Programa da máquina (como o Painel de Suporte nativo) pedindo para pôr a página dele
-      // por cima da guia de base mais recente, com a sessão dela: `POST /api/guias/injetar`.
+      // por cima de uma guia de base (o HUB pergunta qual, se houver mais de uma), com a sessão
+      // dela: `POST /api/guias/injetar`.
       // O HTML é baixado aqui, do endereço local, e vai para a guia como texto.
       if (req.method === 'POST' && req.url === '/guias/injetar') {
         try {
@@ -448,13 +449,15 @@ export function criarBridgeServer(
             responderJson(res, 502, { erro: `o programa local respondeu HTTP ${pagina.status}` });
             return;
           }
-          const origin = await guias.injetarNaUltimaBase(await pagina.text());
-          if (!origin) {
+          const html = await pagina.text();
+          // Antes da pergunta "em qual guia?", que precisa da janela na frente.
+          mostrarJanela();
+          const origin = await guias.injetarNaBase(html);
+          if (origin === null) {
             responderJson(res, 409, { erro: 'abra e logue a guia da base no HUB SNK antes' });
             return;
           }
-          mostrarJanela();
-          responderJson(res, 200, { ok: true, origin });
+          responderJson(res, 200, origin ? { ok: true, origin } : { ok: true, cancelado: true });
         } catch (erro) {
           responderJson(res, 400, { erro: (erro as Error).message });
         }

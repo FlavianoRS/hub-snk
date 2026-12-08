@@ -71,10 +71,11 @@ export function registrarRotasDeGuias(
   servidor.post('/api/guias/abrir', repassar('/guias/abrir'));
 
   /**
-   * Página de um programa local (como o Painel de Suporte nativo) posta por cima da guia
-   * de base mais recente, com a origem e a sessão dela: a página chama o `service.sbr`
-   * como a própria tela do Sankhya, sem login nem nada cadastrado na base. O shell baixa
-   * o HTML do endereço local; `409` sem guia de base aberta.
+   * Página de um programa local (como o Painel de Suporte nativo) posta por cima de uma
+   * guia de base (o HUB pergunta qual, se houver mais de uma), com a origem e a sessão
+   * dela: a página chama o `service.sbr` como a própria tela do Sankhya, sem login nem
+   * nada cadastrado na base. O shell baixa o HTML do endereço local; `409` sem guia de
+   * base aberta.
    */
   servidor.post('/api/guias/injetar', repassar('/guias/injetar'));
 }

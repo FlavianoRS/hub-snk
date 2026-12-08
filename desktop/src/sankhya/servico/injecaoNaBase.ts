@@ -28,3 +28,33 @@ export function scriptDeInjecao(html: string): string {
   return true;
 })()`;
 }
+
+export interface GuiaDeBase {
+  origin: string;
+  titulo: string;
+}
+
+/**
+ * Botões da pergunta "em qual guia?" quando há mais de uma base aberta: o título da guia,
+ * com o host quando dois títulos se repetem, e "Cancelar" por último. O padrão é a guia de
+ * base que esteve na tela por último.
+ */
+export function escolhaDeGuia(
+  guias: GuiaDeBase[],
+  ultima: string,
+): { botoes: string[]; padrao: number; cancelar: number } {
+  const repetidos = new Set(
+    guias.map((g) => g.titulo).filter((t, i, todos) => todos.indexOf(t) !== i),
+  );
+  const botoes = guias.map((g) =>
+    repetidos.has(g.titulo) ? `${g.titulo} (${new URL(g.origin).host})` : g.titulo,
+  );
+  return {
+    botoes: [...botoes, 'Cancelar'],
+    padrao: Math.max(
+      0,
+      guias.findIndex((g) => g.origin === ultima),
+    ),
+    cancelar: guias.length,
+  };
+}

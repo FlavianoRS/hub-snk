@@ -5,7 +5,15 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { BrowserWindow, Notification, WebContentsView, app, session, shell } from 'electron';
+import {
+  BrowserWindow,
+  Notification,
+  WebContentsView,
+  app,
+  dialog,
+  session,
+  shell,
+} from 'electron';
 import {
   DOMINIOS_POPUP_PERMITIDOS,
   HUB_URL,
@@ -22,7 +30,7 @@ import * as cofre from '../sankhya/cofreCredenciais';
 import { prepararParticaoParaRuffle } from './ruffle';
 import { prepararParticaoParaInspetor } from './inspetor';
 import { garantirToken } from '../backend/tokenStore';
-import { scriptDeInjecao } from '../sankhya/servico/injecaoNaBase';
+import { escolhaDeGuia, scriptDeInjecao } from '../sankhya/servico/injecaoNaBase';
 
 export type TabId = 'hub' | 'erp' | 'experience';
 
@@ -378,7 +386,7 @@ export class TabManager {
   /** URL normalizada -> link geral ou de projeto cadastrado. */
   #linksPorUrl = new Map<string, LinkCadastrado>();
   #abaAtiva = 'hub';
-  /** Última guia de base (origin) que esteve na tela: onde um programa local injeta a página dele. */
+  /** Última guia de base (origin) que esteve na tela: a sugerida para a página de um programa local. */
   #ultimaBase = '';
   #alturaTopo = 96;
   /** Largura da barra lateral de comunicação, que empurra as guias para a direita. */
@@ -823,17 +831,37 @@ export class TabManager {
   }
 
   /**
-   * Página de um programa local por cima da guia de base mais recente, com a origem e a
-   * sessão dela (ver `servico/injecaoNaBase.ts`). `null` quando nenhuma guia de base está
-   * aberta; senão o origin da guia, que vai para a tela.
+   * Página de um programa local por cima de uma guia de base, com a origem e a sessão
+   * dela (ver `servico/injecaoNaBase.ts`). Com uma base aberta, vai nela; com mais de uma,
+   * o HUB pergunta em qual (padrão: a que esteve na tela por último). `null` sem guia de
+   * base; `''` quando o usuário cancela; senão o origin da guia, que vai para a tela.
    */
-  async injetarNaUltimaBase(html: string): Promise<string | null> {
-    const origin = this.#ultimaBase;
-    const view = origin ? this.#abas.get(origin) : undefined;
+  async injetarNaBase(html: string): Promise<string | null> {
+    const guias = [...this.#abasClientes.values()].filter((guia) => {
+      const view = this.#abas.get(guia.origin);
+      return view && !view.webContents.isDestroyed();
+    });
+    if (!guias.length) return null;
+    let origin = guias[0].origin;
+    if (guias.length > 1) {
+      const escolha = escolhaDeGuia(guias, this.#ultimaBase);
+      const { response } = await dialog.showMessageBox(this.#janela, {
+        type: 'question',
+        title: 'HUB SNK',
+        message: 'Em qual guia abrir a página?',
+        buttons: escolha.botoes,
+        defaultId: escolha.padrao,
+        cancelId: escolha.cancelar,
+        noLink: true,
+      });
+      if (response === escolha.cancelar) return '';
+      origin = guias[response].origin;
+    }
+    const view = this.#abas.get(origin);
     if (!view || view.webContents.isDestroyed()) return null;
     await view.webContents.executeJavaScript(scriptDeInjecao(html), true);
     this.mostrar(origin);
-    logEvento('pagina-injetada-na-base', { origin });
+    logEvento('pagina-injetada-na-base', { origin, opcoes: guias.length });
     return origin;
   }
 
