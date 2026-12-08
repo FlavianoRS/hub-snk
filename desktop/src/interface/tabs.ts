@@ -22,6 +22,7 @@ import * as cofre from '../sankhya/cofreCredenciais';
 import { prepararParticaoParaRuffle } from './ruffle';
 import { prepararParticaoParaInspetor } from './inspetor';
 import { garantirToken } from '../backend/tokenStore';
+import { scriptDeInjecao } from '../sankhya/servico/injecaoNaBase';
 
 export type TabId = 'hub' | 'erp' | 'experience';
 
@@ -377,6 +378,8 @@ export class TabManager {
   /** URL normalizada -> link geral ou de projeto cadastrado. */
   #linksPorUrl = new Map<string, LinkCadastrado>();
   #abaAtiva = 'hub';
+  /** Última guia de base (origin) que esteve na tela: onde um programa local injeta a página dele. */
+  #ultimaBase = '';
   #alturaTopo = 96;
   /** Largura da barra lateral de comunicação, que empurra as guias para a direita. */
   #larguraLateral = 0;
@@ -809,6 +812,7 @@ export class TabManager {
     }
     const trocou = this.#abaAtiva !== id;
     this.#abaAtiva = id;
+    if (this.#abasClientes.has(id)) this.#ultimaBase = id;
     for (const [outroId, view] of this.#abas.entries()) {
       view.setVisible(outroId === id);
     }
@@ -816,6 +820,21 @@ export class TabManager {
     if (trocou) this.#aoTrocarGuiaAtiva?.();
     logEvento('aba-ativada', { id });
     return true;
+  }
+
+  /**
+   * Página de um programa local por cima da guia de base mais recente, com a origem e a
+   * sessão dela (ver `servico/injecaoNaBase.ts`). `null` quando nenhuma guia de base está
+   * aberta; senão o origin da guia, que vai para a tela.
+   */
+  async injetarNaUltimaBase(html: string): Promise<string | null> {
+    const origin = this.#ultimaBase;
+    const view = origin ? this.#abas.get(origin) : undefined;
+    if (!view || view.webContents.isDestroyed()) return null;
+    await view.webContents.executeJavaScript(scriptDeInjecao(html), true);
+    this.mostrar(origin);
+    logEvento('pagina-injetada-na-base', { origin });
+    return origin;
   }
 
   /** As guias de cima, com o rotulo que a barra mostra e se estao visiveis. */

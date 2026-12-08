@@ -339,6 +339,19 @@ async function tratarSolicitacoes(
   responderJson(res, 400, { erro: `pedido inválido: ${req.url}` });
 }
 
+/** `localhost`, `127.x` ou `[::1]`: o shell só baixa página injetada de programa desta máquina. */
+function enderecoLocal(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return (
+      (protocol === 'http:' || protocol === 'https:') &&
+      (hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname))
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * @param tabs Lido a cada requisicao (funcao, nao valor): o servidor sobe junto com a
  *   janela, e guardar a referencia no boot deixaria o bridge preso a um TabManager que
@@ -409,6 +422,39 @@ export function criarBridgeServer(
           }
           mostrarJanela();
           responderJson(res, 200, { ok: true });
+        } catch (erro) {
+          responderJson(res, 400, { erro: (erro as Error).message });
+        }
+        return;
+      }
+
+      // Programa da máquina (como o Painel de Suporte nativo) pedindo para pôr a página dele
+      // por cima da guia de base mais recente, com a sessão dela: `POST /api/guias/injetar`.
+      // O HTML é baixado aqui, do endereço local, e vai para a guia como texto.
+      if (req.method === 'POST' && req.url === '/guias/injetar') {
+        try {
+          const { url } = JSON.parse((await lerCorpo(req)) || '{}') as { url?: unknown };
+          const guias = tabs();
+          if (!guias) {
+            responderJson(res, 503, { erro: 'a janela do HUB SNK ainda não abriu' });
+            return;
+          }
+          if (typeof url !== 'string' || !enderecoLocal(url)) {
+            responderJson(res, 400, { erro: 'informe { url } de um endereço desta máquina' });
+            return;
+          }
+          const pagina = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+          if (!pagina.ok) {
+            responderJson(res, 502, { erro: `o programa local respondeu HTTP ${pagina.status}` });
+            return;
+          }
+          const origin = await guias.injetarNaUltimaBase(await pagina.text());
+          if (!origin) {
+            responderJson(res, 409, { erro: 'abra e logue a guia da base no HUB SNK antes' });
+            return;
+          }
+          mostrarJanela();
+          responderJson(res, 200, { ok: true, origin });
         } catch (erro) {
           responderJson(res, 400, { erro: (erro as Error).message });
         }

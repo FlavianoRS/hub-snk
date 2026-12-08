@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { PonteDoDesktop } from '../sankhya/ponteDoDesktop.ts';
 import { responderErroDoShell } from './comum/respostasDoShell.ts';
@@ -41,27 +41,40 @@ export function registrarRotasDeGuias(
   servidor: FastifyInstance,
   ponteDoDesktop: PonteDoDesktop | undefined,
 ): void {
-  servidor.post('/api/guias/abrir', async (requisicao, resposta) => {
-    const corpo = esquemaDoCorpo.safeParse(requisicao.body ?? {});
-    if (!corpo.success) {
-      return resposta
-        .status(400)
-        .send({ mensagem: corpo.error.issues[0]?.message ?? 'Dados inválidos.' });
-    }
-    if (!ponteDoDesktop) {
-      return resposta
-        .status(503)
-        .send({ mensagem: 'A guia só abre no aplicativo desktop.', shellIndisponivel: true });
-    }
-    try {
-      await ponteDoDesktop.requisitar('/guias/abrir', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url: corpo.data.url, titulo: corpo.data.titulo }),
-      });
-      return resposta.status(204).send();
-    } catch (erro) {
-      return responderErroDoShell(resposta, erro);
-    }
-  });
+  /** Valida o corpo e repassa ao shell; as duas rotas só diferem no caminho da ponte. */
+  function repassar(caminhoNaPonte: string) {
+    return async (requisicao: FastifyRequest, resposta: FastifyReply) => {
+      const corpo = esquemaDoCorpo.safeParse(requisicao.body ?? {});
+      if (!corpo.success) {
+        return resposta
+          .status(400)
+          .send({ mensagem: corpo.error.issues[0]?.message ?? 'Dados inválidos.' });
+      }
+      if (!ponteDoDesktop) {
+        return resposta
+          .status(503)
+          .send({ mensagem: 'A guia só abre no aplicativo desktop.', shellIndisponivel: true });
+      }
+      try {
+        await ponteDoDesktop.requisitar(caminhoNaPonte, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ url: corpo.data.url, titulo: corpo.data.titulo }),
+        });
+        return resposta.status(204).send();
+      } catch (erro) {
+        return responderErroDoShell(resposta, erro);
+      }
+    };
+  }
+
+  servidor.post('/api/guias/abrir', repassar('/guias/abrir'));
+
+  /**
+   * Página de um programa local (como o Painel de Suporte nativo) posta por cima da guia
+   * de base mais recente, com a origem e a sessão dela: a página chama o `service.sbr`
+   * como a própria tela do Sankhya, sem login nem nada cadastrado na base. O shell baixa
+   * o HTML do endereço local; `409` sem guia de base aberta.
+   */
+  servidor.post('/api/guias/injetar', repassar('/guias/injetar'));
 }

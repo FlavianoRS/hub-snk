@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import Fastify from 'fastify';
-import { PonteDoDesktopIndisponivelError, type PonteDoDesktop } from '../sankhya/ponteDoDesktop.ts';
+import {
+  PonteDoDesktopError,
+  PonteDoDesktopIndisponivelError,
+  type PonteDoDesktop,
+} from '../sankhya/ponteDoDesktop.ts';
 import { registrarRotasDeGuias } from './rotasGuias.ts';
 
 function cenario(ponte?: PonteDoDesktop) {
@@ -73,5 +77,38 @@ describe('POST /api/guias/abrir', () => {
       },
     } as unknown as PonteDoDesktop;
     assert.equal((await cenario(ponteFora)('http://127.0.0.1:8765/')).statusCode, 503);
+  });
+});
+
+describe('POST /api/guias/injetar', () => {
+  function injetar(ponte: PonteDoDesktop, url: unknown) {
+    const servidor = Fastify();
+    registrarRotasDeGuias(servidor, ponte);
+    return servidor.inject({ method: 'POST', url: '/api/guias/injetar', payload: { url } });
+  }
+
+  it('manda ao shell só endereço desta máquina e repassa o 409 sem guia de base', async () => {
+    const pedidos: unknown[] = [];
+    const ponte = {
+      requisitar: async (caminho: string, init: RequestInit) => {
+        pedidos.push({ caminho, corpo: JSON.parse(String(init.body)) });
+        return { ok: true };
+      },
+    } as unknown as PonteDoDesktop;
+    assert.equal((await injetar(ponte, 'http://127.0.0.1:4231/painel.html')).statusCode, 204);
+    assert.deepEqual(pedidos, [
+      { caminho: '/guias/injetar', corpo: { url: 'http://127.0.0.1:4231/painel.html' } },
+    ]);
+    assert.equal((await injetar(ponte, 'https://exemplo.com/painel.html')).statusCode, 400);
+    assert.equal(pedidos.length, 1);
+
+    const semBase = {
+      requisitar: async () => {
+        throw new PonteDoDesktopError('nenhuma guia de base aberta', 409);
+      },
+    } as unknown as PonteDoDesktop;
+    const resposta = await injetar(semBase, 'http://127.0.0.1:4231/painel.html');
+    assert.equal(resposta.statusCode, 409);
+    assert.equal(resposta.json().mensagem, 'nenhuma guia de base aberta');
   });
 });
