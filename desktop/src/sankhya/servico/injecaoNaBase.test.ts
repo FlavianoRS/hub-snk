@@ -30,8 +30,31 @@ describe('scriptDeInjecao', () => {
     assert.equal(rodar(document), true);
     assert.equal(corpo.length, 1);
     assert.equal(corpo[0].id, ID_DA_PAGINA_INJETADA);
-    const [quadro] = corpo[0].filhos as Record<string, unknown>[];
-    assert.equal(quadro.srcdoc, html);
+    const quadro = (corpo[0].filhos as Record<string, unknown>[]).find((f) => f.tag === 'iframe');
+    assert.equal(quadro?.srcdoc, html);
+  });
+
+  it('minimiza sem destruir o quadro, alterna janela/maximizado e fecha', () => {
+    const { corpo, document } = documentoFalso();
+    new Function('document', `return ${scriptDeInjecao('<p>oi</p>')};`)(document);
+    const [barra, quadro] = corpo[0].filhos as Record<string, any>[];
+    const [, minimizar, maximizar, fechar] = barra.filhos as Record<string, any>[];
+    const estilo = () => (corpo[0].style as Record<string, string>).cssText;
+    assert.match(estilo(), /inset:0/);
+    minimizar.onclick();
+    assert.match(estilo(), /width:280px;height:30px/);
+    assert.equal(quadro.style.display, 'none');
+    assert.equal(corpo.length, 1, 'minimizar não remove a página');
+    minimizar.onclick();
+    assert.match(estilo(), /inset:0/);
+    assert.equal(quadro.style.display, 'block');
+    maximizar.onclick();
+    assert.match(estilo(), /width:90vw;height:90vh/);
+    minimizar.onclick();
+    minimizar.onclick();
+    assert.match(estilo(), /width:90vw/, 'restaurar volta ao modo de antes de minimizar');
+    fechar.onclick();
+    assert.equal(corpo.length, 0);
   });
 });
 
